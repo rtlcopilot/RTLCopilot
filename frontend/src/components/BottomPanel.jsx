@@ -26,16 +26,19 @@ const BottomPanel = ({
     <div style={{ height: `${bottomPanelHeight}px`, flexShrink: 0, display: "flex", flexDirection: "column", borderTop: `1px solid ${T.border1}`, background: T.bg1, boxShadow: "0 -8px 32px rgba(0,0,0,0.4)", position: "relative" }}>
       {/* Drag-to-resize handle */}
       <div
+        role="separator" aria-label="Resize output panel" aria-orientation="horizontal"
+        aria-valuemin={120} aria-valuemax={600} aria-valuenow={bottomPanelHeight} tabIndex={0}
+        onKeyDown={e => {if(e.key === "ArrowUp" || e.key === "ArrowDown"){e.preventDefault();setBottomPanelHeight(Math.max(120,Math.min(600,bottomPanelHeight + (e.key === "ArrowUp" ? 16 : -16))));}}}
         onMouseDown={(e) => {
           e.preventDefault();
           const startY = e.clientY;
           const startH = bottomPanelHeight;
-          const onMove = (ev) => setBottomPanelHeight(Math.max(160, Math.min(600, startH - (ev.clientY - startY))));
+          const onMove = (ev) => setBottomPanelHeight(Math.max(120, Math.min(600, startH - (ev.clientY - startY))));
           const onUp   = () => { window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); };
           window.addEventListener("mousemove", onMove);
           window.addEventListener("mouseup", onUp);
         }}
-        style={{ position: "absolute", top: 0, left: 0, right: 0, height: "5px", cursor: "ns-resize", zIndex: 10, background: "transparent" }}
+        style={{ position: "absolute", top: 0, left: 0, right: 0, height: "8px", cursor: "ns-resize", zIndex: 10, background: "transparent" }}
         onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(59,158,255,0.2)")}
         onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
       />

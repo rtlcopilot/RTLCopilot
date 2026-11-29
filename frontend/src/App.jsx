@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import ReactFlow, { Background, useNodesState, useEdgesState, addEdge } from "reactflow";
 import "reactflow/dist/style.css";
-import PDPage from "./PDPage";
+const PDPage = React.lazy(() => import("./PDPage"));
+import { useWorkbenchTheme } from "./workbench/ThemeProvider";
 
 import { T, GLOBAL_CSS } from "./constants";
 import { GRID_X, GRID_Y, MAX_COLS } from "./constants";
@@ -19,7 +20,8 @@ import { COMPONENTS, COMPONENT_CATEGORIES } from "./componentCategories";
 import { nodeTypes, edgeTypes } from "./nodeTypes";
 
 import ComponentPalette from "./components/ComponentPalette";
-import Toolbar from "./components/Toolbar";
+import EditorWorkbench from "./workbench/EditorWorkbench";
+import StartScreen from "./workbench/StartScreen";
 import BottomPanel from "./components/BottomPanel";
 import WaveformViewer from "./components/WaveformViewer";
 import AiSidebar from "./components/AiSidebar";
@@ -29,6 +31,7 @@ import CustomBlockModal from "./components/CustomBlockModal";
 let _onboardingShownThisSession = false;
 
 export default function App() {
+  const { theme, preferences, updatePreferences } = useWorkbenchTheme();
   React.useEffect(() => {
     const id = "rtl-copilot-styles";
     if (document.getElementById(id)) return;
@@ -88,7 +91,7 @@ export default function App() {
 
   const [showBottomPanel,    setShowBottomPanel]    = useState(false);
   const [activeTab,          setActiveTab]          = useState("rtl");
-  const [bottomPanelHeight,  setBottomPanelHeight]  = useState(340);
+  const [bottomPanelHeight,  setBottomPanelHeight]  = useState(() => preferences.bottomHeight);
   const [drcLogs,            setDrcLogs]            = useState([]);
 
 
@@ -924,37 +927,14 @@ export default function App() {
   }
 
   if (currentPage === "pd") {
-    return <PDPage verilogFiles={verilogFiles} onBack={() => setCurrentPage("app")} />;
+    return <React.Suspense fallback={<div style={{padding:24}}>Opening physical design…</div>}><PDPage verilogFiles={verilogFiles} onBack={() => setCurrentPage("app")} /></React.Suspense>;
   }
 
   if (!hasEntered) {
-    return (
-      <div style={{ width:"100vw", minHeight:"100vh", background:"#090e18", fontFamily:"'IBM Plex Sans', sans-serif", color:"#cdd5e0", overflowY:"auto" }}>
-        <nav style={{ position:"fixed", top:0, left:0, right:0, zIndex:100, height:"64px", display:"flex", alignItems:"center", padding:"0 40px", justifyContent:"space-between", background:"rgba(9,14,24,0.90)", backdropFilter:"blur(20px)", borderBottom:"1px solid #0e1520" }}>
-          <span style={{ fontSize:"17px", fontWeight:"700", color:"#d8e4f0" }}>RTL <span style={{ color:"#4d7cff" }}>Copilot</span></span>
-          <div style={{ display:"flex", gap:"10px" }}>
-            <button onClick={() => setHasEntered(true)} style={{ height:"38px", padding:"0 18px", background:"transparent", border:"1px solid #1c2840", borderRadius:"8px", color:"#6b849e", fontSize:"14px", cursor:"pointer", fontFamily:"'IBM Plex Sans',sans-serif" }}>Sign In</button>
-            <button onClick={() => setHasEntered(true)} style={{ height:"38px", padding:"0 20px", background:"#4d7cff", border:"none", borderRadius:"8px", color:"#fff", fontSize:"14px", fontWeight:"600", cursor:"pointer", fontFamily:"'IBM Plex Sans',sans-serif" }}>Get Started</button>
-          </div>
-        </nav>
-        <section style={{ minHeight:"100vh", display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", padding:"120px 40px 80px", textAlign:"center" }}>
-          <h1 style={{ fontSize:"clamp(40px,5.5vw,68px)", fontWeight:"700", letterSpacing:"-2.5px", lineHeight:1.06, color:"#f1f5f9", marginBottom:"22px" }}>
-            Design circuits visually.<br />
-            <span style={{ color:"#6b849e" }}>Get production Verilog instantly.</span>
-          </h1>
-          <p style={{ fontSize:"18px", color:"#6b849e", lineHeight:"1.75", maxWidth:"460px", marginBottom:"38px" }}>
-            RTL Copilot is an AI-assisted hardware design platform. Drag blocks, describe circuits in plain English, and export clean hierarchical Verilog — all in the browser.
-          </p>
-          <div style={{ display:"flex", gap:"12px" }}>
-            <button onClick={() => setHasEntered(true)} style={{ height:"50px", padding:"0 30px", borderRadius:"10px", background:"#4d7cff", border:"none", fontSize:"16px", fontWeight:"600", color:"#fff", cursor:"pointer", fontFamily:"'IBM Plex Sans',sans-serif" }}>Start Designing Free →</button>
-            <button onClick={() => setCurrentPage("docs")} style={{ height:"50px", padding:"0 26px", borderRadius:"10px", background:"transparent", border:"1px solid #1c2840", fontSize:"15px", color:"#6b849e", cursor:"pointer", fontFamily:"'IBM Plex Sans',sans-serif" }}>See How It Works</button>
-          </div>
-        </section>
-        <footer style={{ borderTop:"1px solid #0a0e18", padding:"32px 40px", textAlign:"center" }}>
-          <p style={{ fontSize:"13px", color:"#1e293b" }}>&copy; {new Date().getFullYear()} RTL Copilot · <span style={{ cursor:"pointer", color:"#334155" }} onClick={() => setCurrentPage("privacy")}>Privacy</span> · <a href="mailto:rtlcopilot@gmail.com" style={{ color:"#334155", textDecoration:"none" }}>Contact</a></p>
-        </footer>
-      </div>
-    );
+    return <StartScreen hasDesign={nodes.length > 0} offline={OFFLINE_MODE} projects={projects} projectsLoading={projectsLoading}
+      onEnter={() => setHasEntered(true)} onDescribe={() => {setHasEntered(true);setIsAiOpen(true);}}
+      onOpenProject={async project => {await loadProject(project);setHasEntered(true);}}
+      onRefresh={fetchProjects} onDocs={() => setCurrentPage("docs")} />;
   }
 
   return (
@@ -977,31 +957,24 @@ export default function App() {
         </div>
       )}
 
-      {/* Toolbar */}
-      <Toolbar
-        setHasEntered={setHasEntered} setCurrentPage={setCurrentPage}
-        user={user} setIsAiOpen={setIsAiOpen}
-        byokKey={byokKey} setIsByokOpen={setIsByokOpen}
-        byokProvider={byokProvider} setByokProvider={setByokProvider}
-        runDRC={runDRC} triggerClockTick={triggerClockTick}
-        rtlReady={rtlReady} tbReady={tbReady} nodes={nodes} simulating={simulating}
-        generateVerilog={generateVerilog} generateTB={generateTB} runSimulation={runSimulation}
-        setShowBottomPanel={setShowBottomPanel} setActiveTab={setActiveTab}
-        verilogFiles={verilogFiles} testbenchCode={testbenchCode}
-        projectName={projectName} setProjectName={setProjectName}
-        saveProject={saveProject} isSaving={isSaving} isDirty={isDirty}
-        showBottomPanel={showBottomPanel}
-        isDropdownOpen={isDropdownOpen} setIsDropdownOpen={setIsDropdownOpen}
-        fetchProjects={fetchProjects} 
-        setIsAuthOpen={setIsAuthOpen}
-        projects={projects} projectsLoading={projectsLoading} currentProjectId={currentProjectId}
-        loadProject={loadProject} deleteProject={deleteProject} handleSignOut={handleSignOut}
-        resetCanvas={_resetCanvas}
-      />
-
-      {/* Parameter bar */}
-      <div style={{ height: "34px", flexShrink: 0, display: "flex", alignItems: "center", gap: "6px", padding: "0 14px", background: T.bg1, borderBottom: `1px solid ${T.border0}`, overflowX: "auto" }}>
-        <span style={{ fontSize: "12px", fontWeight: "700", color: T.textMuted, textTransform: "uppercase", letterSpacing: "1.5px", fontFamily: T.fontMono, whiteSpace: "nowrap", flexShrink: 0 }}>param</span>
+      <EditorWorkbench offline={OFFLINE_MODE}
+        controls={{modalOpen: isAuthOpen || showOnboarding || isCustomBlockOpen || isByokOpen || isFeedbackOpen, setHasEntered, setCurrentPage, user, isAiOpen, setIsAiOpen, byokKey, setIsByokOpen,
+        runDRC, triggerClockTick, rtlReady, tbReady, nodes, simulating, generateVerilog, generateTB, runSimulation,
+        setShowBottomPanel, setActiveTab, verilogFiles, testbenchCode, projectName, setProjectName, saveProject, isSaving, isDirty,
+        showBottomPanel, fetchProjects, setIsAuthOpen, projects, projectsLoading, currentProjectId, loadProject, deleteProject, handleSignOut,
+        resetCanvas: _resetCanvas, edgeCount: edges.length, setActiveRtlFile}}
+        onFit={() => rfInstance?.fitView({padding:0.2})}
+        onZoom={direction => direction > 0 ? rfInstance?.zoomIn() : rfInstance?.zoomOut()}
+        palette={(<ComponentPalette embedded
+          selected={selected}
+          setSelected={setSelected}
+          onAdd={addNode}
+          customBlocks={customBlocks}
+          onCreateCustomBlock={() => setIsCustomBlockOpen(true)}
+          onDeleteCustomBlock={handleDeleteCustomBlock}
+        />)}
+        parameters={(<div className="wb-params">
+        <span className="wb-params-label">Parameters</span>
         {params.map((p, i) => (
           <div key={i} className="param-chip">
             <input value={p.name} onChange={(e) => { setCanonicalIR(null); const n = [...params]; n[i].name = e.target.value; setParams(n); }} style={{ width: `${Math.max(40, p.name.length * 7.5)}px` }} />
@@ -1029,20 +1002,8 @@ export default function App() {
             ✕ Clear canvas
           </button>
         )}
-      </div>
-
-      {/* Canvas area */}
-      <div style={{ flex: 1, display: "flex", overflow: "hidden", position: "relative" }}>
-        <ComponentPalette
-          selected={selected}
-          setSelected={setSelected}
-          onAdd={addNode}
-          customBlocks={customBlocks}
-          onCreateCustomBlock={() => setIsCustomBlockOpen(true)}
-          onDeleteCustomBlock={handleDeleteCustomBlock}
-        />
-        <div style={{ flex: 1, position: "relative" }}>
-          <ReactFlow
+      </div>)}
+        canvas={(<ReactFlow
             nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
             onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
             onNodesDelete={onNodesDelete} onEdgesDelete={onEdgesDelete}
@@ -1051,14 +1012,10 @@ export default function App() {
             connectionLineType="smoothstep"
             defaultEdgeOptions={{ type: "smoothstep", animated: false, style: { strokeWidth: 1.5, stroke: `${T.blue}cc` } }}>
             <Background color={T.border1} gap={24} variant="dots" style={{ opacity: 0.35 }} />
-          </ReactFlow>
-        </div>
-      </div>
-
-      {/* Bottom panel */}
-      <BottomPanel
+          </ReactFlow>)}
+        evidence={(<BottomPanel
         showBottomPanel={showBottomPanel} setShowBottomPanel={setShowBottomPanel}
-        bottomPanelHeight={bottomPanelHeight} setBottomPanelHeight={setBottomPanelHeight}
+        bottomPanelHeight={bottomPanelHeight} setBottomPanelHeight={height => {setBottomPanelHeight(height);updatePreferences({bottomHeight:height});}}
         activeTab={activeTab} setActiveTab={setActiveTab}
         verilogFiles={verilogFiles} activeRtlFile={activeRtlFile} setActiveRtlFile={setActiveRtlFile}
         testbenchCode={testbenchCode}
@@ -1072,10 +1029,8 @@ export default function App() {
         verifyIntent={verifyIntent} setVerifyIntent={setVerifyIntent}
         runVerification={runVerification} runAutoVerification={runAutoVerification}
         setCurrentPage={setCurrentPage}
-      />
-
-      {/* Waveform viewer */}
-      {showWaveform && simulationResult && (
+      />)}
+        waveform={(showWaveform && simulationResult && (
         <WaveformViewer
           key={simulationResult._runKey ?? simulationResult.run_id ?? simulationResult.timestamp ?? "waveform"}
           data={simulationResult}
@@ -1083,10 +1038,8 @@ export default function App() {
           setWaveformHeight={setWaveformHeight}
           onClose={() => setShowWaveform(false)}
         />
-      )}
-
-      {/* AI Sidebar */}
-      <AiSidebar
+      ))}
+        copilot={(<AiSidebar embedded
         isOpen={isAiOpen} onClose={() => setIsAiOpen(false)}
         chatHistory={chatHistory} setChatHistory={setChatHistory}
         promptValue={promptValue} setPromptValue={setPromptValue}
@@ -1101,6 +1054,7 @@ export default function App() {
         setActiveRtlFile={setActiveRtlFile}
         setRtlReady={setRtlReady}
         setCanonicalIR={setCanonicalIR}
+      />)}
       />
 
       {/* Modals */}

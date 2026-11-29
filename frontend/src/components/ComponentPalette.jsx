@@ -2,7 +2,7 @@ import React from "react";
 import { T } from "../constants";
 import { COMPONENT_CATEGORIES } from "../componentCategories";
 
-const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onCreateCustomBlock, onDeleteCustomBlock }) => {
+const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onCreateCustomBlock, onDeleteCustomBlock, embedded = false }) => {
   const [collapsed, setCollapsed] = React.useState({});
   const [myBlocksCollapsed, setMyBlocksCollapsed] = React.useState(false);
   const [sidebarOpen, setSidebarOpen] = React.useState(true);
@@ -28,7 +28,7 @@ const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onC
       }}
     >
       {/* Toggle button */}
-      <button
+      {!embedded && <button
         onClick={() => setSidebarOpen((o) => !o)}
         style={{
           position: "absolute",
@@ -63,7 +63,7 @@ const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onC
           <line x1="2" y1="8"  x2="14" y2="8"  stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
           <line x1="2" y1="12" x2="14" y2="12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
-      </button>
+      </button>}
 
       {sidebarOpen && (
         <>

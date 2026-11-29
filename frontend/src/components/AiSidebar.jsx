@@ -3,7 +3,7 @@ import { T } from "../constants";
 import { API_BASE } from "../config";
 
 const AiSidebar = ({
-  isOpen, onClose,
+  isOpen, onClose, embedded = false,
   chatHistory, setChatHistory,
   promptValue, setPromptValue,
   aiLoading, setAiLoading,
@@ -14,7 +14,6 @@ const AiSidebar = ({
   _authHeaders,
   setVerilogFiles, setActiveRtlFile, setRtlReady, setCanonicalIR,
 }) => {
-  if (!isOpen) return null;
 
   const hasDesign = nodes.length > 0;
 
@@ -135,8 +134,10 @@ const AiSidebar = ({
     setAiLoading(false);
   };
 
+  if (!isOpen) return null;
+
   return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(5,8,15,0.78)", backdropFilter: "blur(8px)", zIndex: 1000, display: "flex", justifyContent: "center", alignItems: "center" }}>
+    <div className={embedded ? "wb-inline-ai" : undefined} style={embedded ? undefined : { position: "fixed", inset: 0, background: "rgba(5,8,15,0.78)", backdropFilter: "blur(8px)", zIndex: 1000, display: "flex", justifyContent: "center", alignItems: "center" }}>
       <div style={{ background: T.bg3, border: `1px solid ${T.border1}`, borderRadius: T.r12, width: "480px", boxShadow: `0 24px 60px rgba(0,0,0,0.6), 0 0 0 1px ${T.border2}`, display: "flex", flexDirection: "column", overflow: "hidden" }}>
 
         {/* Header */}
