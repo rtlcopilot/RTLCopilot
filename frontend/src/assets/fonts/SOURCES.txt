@@ -1,0 +1,5 @@
+Bundled fonts, downloaded 29 November 2026 from Google's official font repository.
+Inter.ttf: https://github.com/google/fonts/blob/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf
+JetBrainsMono.ttf: https://github.com/google/fonts/blob/main/ofl/jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf
+Both are distributed under SIL Open Font License 1.1. Full copyright and license notices are preserved in Inter-OFL.txt and JetBrainsMono-OFL.txt.
+No external font request or new runtime package is required.

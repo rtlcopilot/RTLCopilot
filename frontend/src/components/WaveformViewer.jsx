@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { T } from "../constants";
+import { useWorkbenchTheme } from "../workbench/ThemeProvider";
 
 const WaveformViewer = ({ data, waveformHeight, setWaveformHeight, onClose }) => {
+  const { theme } = useWorkbenchTheme();
   const canvasRef      = useRef(null);
   const overlayRef     = useRef(null);
   const sigListRef     = useRef(null);
@@ -162,7 +164,7 @@ const WaveformViewer = ({ data, waveformHeight, setWaveformHeight, onClose }) =>
       ctx.lineTo(width, rowY + rowHeight - 0.5);
       ctx.stroke();
     });
-  }, [data, visibleSignals, zoomLevel, canvasReady]);
+  }, [theme, data, visibleSignals, zoomLevel, canvasReady]);
 
   useEffect(() => {
     if (!overlayRef.current || !data?.waveform) return;
