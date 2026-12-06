@@ -1,32 +1,42 @@
 import React, { useState } from "react";
+import { X, Check, CheckCircle2, Zap, Hash, Archive, ArrowRightToLine, ArrowRight, ArrowLeft } from "lucide-react";
 import { T } from "../constants";
+
+// Workbench theme variables, so the dialog follows light/dark without re-rendering.
+const C = {
+  bg0: "var(--app)", bg2: "var(--toolbar)", bg3: "var(--panel)",
+  border0: "var(--line)", border1: "var(--line)", border2: "var(--strong)",
+  textPrimary: "var(--ink)", textSecondary: "var(--ink)", textMuted: "var(--muted)",
+  blue: "var(--accent-ink)", accent: "var(--accent)", green: "var(--ok)", red: "var(--error)",
+};
+const tint = (color, pct) => `color-mix(in srgb, ${color} ${pct}%, transparent)`;
 
 const BLOCK_TYPES = [
   {
     id: "combinational",
     label: "Combinational",
-    icon: "⚡",
+    Icon: Zap,
     desc: "Pure logic — outputs depend only on current inputs. No clock needed.",
     examples: "Comparator, adder, multiplexer, threshold detector",
   },
   {
     id: "counter_based",
     label: "Counter",
-    icon: "🔢",
+    Icon: Hash,
     desc: "Internal counter that increments/decrements each clock cycle.",
     examples: "PWM generator, timeout timer, baud rate divider",
   },
   {
     id: "register_based",
     label: "Register",
-    icon: "📦",
+    Icon: Archive,
     desc: "Stores a value and updates it each clock cycle based on a rule.",
     examples: "Accumulator, peak detector, sample-and-hold, pipeline stage",
   },
   {
     id: "shift_based",
     label: "Shift Register",
-    icon: "➡️",
+    Icon: ArrowRightToLine,
     desc: "Shifts data through a chain of stages each clock cycle.",
     examples: "Serial-to-parallel, LFSR, delay line, CRC generator",
   },
@@ -84,21 +94,21 @@ const SHIFT_OUTPUT_MODES = [
 
 const inputStyle = {
   width: "100%", padding: "8px 10px",
-  background: T.bg0, border: `1px solid ${T.border2}`,
-  borderRadius: T.r6, color: T.textPrimary,
-  fontSize: "13px", fontFamily: T.fontUI,
+  background: C.bg0, border: `1px solid ${C.border2}`,
+  borderRadius: T.r6, color: C.textPrimary,
+  fontSize: "14px", fontFamily: T.fontUI,
   outline: "none", boxSizing: "border-box",
 };
 
 const labelStyle = {
-  display: "block", fontSize: "11px",
-  color: T.textMuted, fontFamily: T.fontUI,
+  display: "block", fontSize: "12px",
+  color: C.textMuted, fontFamily: T.fontUI,
   marginBottom: "5px", fontWeight: "600",
   textTransform: "uppercase", letterSpacing: "0.05em",
 };
 
 const sectionStyle = {
-  background: T.bg2, border: `1px solid ${T.border0}`,
+  background: C.bg2, border: `1px solid ${C.border0}`,
   borderRadius: T.r6, padding: "14px", marginBottom: "12px",
 };
 
@@ -129,8 +139,8 @@ function PortRow({ port, onChange, onRemove, showDesc = true }) {
       )}
       <button onClick={onRemove} style={{
         background: "none", border: "none", cursor: "pointer",
-        color: T.textMuted, fontSize: "16px", padding: "0 4px", flexShrink: 0,
-      }}>✕</button>
+        color: C.textMuted, fontSize: "16px", padding: "0 4px", flexShrink: 0,
+      }} aria-label="Close"><X size={16} aria-hidden="true" /></button>
     </div>
   );
 }
@@ -161,8 +171,8 @@ function OutputConfigRow({ config, outputPorts, inputPorts, modes, onChange, onR
         </div>
         <button onClick={onRemove} style={{
           background: "none", border: "none", cursor: "pointer",
-          color: T.textMuted, fontSize: "16px", padding: "0 4px", marginTop: "18px", flexShrink: 0,
-        }}>✕</button>
+          color: C.textMuted, fontSize: "16px", padding: "0 4px", marginTop: "18px", flexShrink: 0,
+        }} aria-label="Close"><X size={16} aria-hidden="true" /></button>
       </div>
       {needsOperandA && (
         <div style={{ display: "flex", gap: "8px" }}>
@@ -382,61 +392,62 @@ export default function CustomBlockModal({ isOpen, onClose, onBlockSaved, _authH
 
   return (
     <div style={{
-      position: "fixed", inset: 0, background: "rgba(5,8,15,0.85)",
+      position: "fixed", inset: 0, background: "color-mix(in srgb, var(--ink) 55%, transparent)",
       backdropFilter: "blur(8px)", zIndex: 2000,
       display: "flex", justifyContent: "center", alignItems: "center",
     }}>
       <div style={{
-        background: T.bg3, border: `1px solid ${T.border1}`,
+        background: C.bg3, border: `1px solid ${C.border1}`,
         borderRadius: T.r12, width: "600px", maxHeight: "88vh",
-        boxShadow: "0 24px 60px rgba(0,0,0,0.6)",
+        boxShadow: "var(--shadow)",
         display: "flex", flexDirection: "column", overflow: "hidden",
+        accentColor: "var(--accent)",
       }}>
 
         {/* Header */}
         <div style={{
           display: "flex", alignItems: "center", justifyContent: "space-between",
-          padding: "16px 20px", background: T.bg2,
-          borderBottom: `1px solid ${T.border0}`, flexShrink: 0,
+          padding: "16px 20px", background: C.bg2,
+          borderBottom: `1px solid ${C.border0}`, flexShrink: 0,
         }}>
           <div>
-            <div style={{ fontSize: "15px", fontWeight: "700", color: T.textPrimary, fontFamily: T.fontUI }}>
+            <div style={{ fontSize: "15px", fontWeight: "700", color: C.textPrimary, fontFamily: T.fontUI }}>
               Create Custom Block
             </div>
-            <div style={{ fontSize: "12px", color: T.textMuted, fontFamily: T.fontUI, marginTop: "2px" }}>
+            <div style={{ fontSize: "12px", color: C.textMuted, fontFamily: T.fontUI, marginTop: "2px" }}>
               Step {step + 1} of 4 — {STEPS[step]}
             </div>
           </div>
           <button onClick={handleClose} style={{
             background: "none", border: "none", cursor: "pointer",
-            color: T.textMuted, fontSize: "20px",
-          }}>✕</button>
+            color: C.textMuted, fontSize: "20px",
+          }} aria-label="Close"><X size={16} aria-hidden="true" /></button>
         </div>
 
         {/* Step indicators */}
         <div style={{
           display: "flex", padding: "12px 20px", gap: "6px",
-          background: T.bg2, borderBottom: `1px solid ${T.border0}`, flexShrink: 0,
+          background: C.bg2, borderBottom: `1px solid ${C.border0}`, flexShrink: 0,
         }}>
           {STEPS.map((s, i) => (
             <div key={s} style={{ flex: 1, display: "flex", alignItems: "center", gap: "6px" }}>
               <div style={{
                 width: "22px", height: "22px", borderRadius: "50%",
-                background: i < step ? T.green : i === step ? T.blue : T.border2,
-                color: i <= step ? "#fff" : T.textMuted,
+                background: i < step ? "var(--ok)" : i === step ? C.accent : C.border2,
+                color: i < step ? "var(--panel)" : i === step ? "#fff" : C.textMuted,
                 fontSize: "11px", fontWeight: "700", fontFamily: T.fontUI,
                 display: "flex", alignItems: "center", justifyContent: "center",
                 flexShrink: 0,
               }}>
-                {i < step ? "✓" : i + 1}
+                {i < step ? <Check size={13} strokeWidth={3} aria-hidden="true" /> : i + 1}
               </div>
               <span style={{
                 fontSize: "11px", fontFamily: T.fontUI,
-                color: i === step ? T.textPrimary : T.textMuted,
+                color: i === step ? C.textPrimary : C.textMuted,
                 fontWeight: i === step ? "600" : "400",
               }}>{s}</span>
               {i < STEPS.length - 1 && (
-                <div style={{ flex: 1, height: "1px", background: i < step ? T.green : T.border1 }} />
+                <div style={{ flex: 1, height: "1px", background: i < step ? C.green : C.border1 }} />
               )}
             </div>
           ))}
@@ -452,7 +463,7 @@ export default function CustomBlockModal({ isOpen, onClose, onBlockSaved, _authH
                 <label style={labelStyle}>Block Name</label>
                 <input value={blockName} onChange={e => setBlockName(e.target.value)}
                   placeholder="e.g. saturating_adder" style={inputStyle} />
-                <div style={{ fontSize: "11px", color: T.textMuted, fontFamily: T.fontUI, marginTop: "4px" }}>
+                <div style={{ fontSize: "12.5px", color: C.textMuted, fontFamily: T.fontUI, marginTop: "4px" }}>
                   Snake_case, no spaces. This becomes the Verilog module name.
                 </div>
               </div>
@@ -469,21 +480,21 @@ export default function CustomBlockModal({ isOpen, onClose, onBlockSaved, _authH
                   {BLOCK_TYPES.map(bt => (
                     <button key={bt.id} onClick={() => setBlockType(bt.id)} style={{
                       textAlign: "left", padding: "12px",
-                      background: blockType === bt.id ? `${T.blue}18` : T.bg2,
-                      border: `1px solid ${blockType === bt.id ? T.blue + "66" : T.border1}`,
+                      background: blockType === bt.id ? `${tint(C.blue, 9)}` : C.bg2,
+                      border: `1px solid ${blockType === bt.id ? tint(C.blue, 40) : C.border1}`,
                       borderRadius: T.r6, cursor: "pointer",
                       transition: "all 0.15s",
                     }}>
-                      <div style={{ fontSize: "18px", marginBottom: "4px" }}>{bt.icon}</div>
+                      <div style={{ marginBottom: "6px", color: blockType === bt.id ? C.blue : C.textMuted, display: "flex" }}><bt.Icon size={18} aria-hidden="true" /></div>
                       <div style={{
                         fontSize: "13px", fontWeight: "600", fontFamily: T.fontUI,
-                        color: blockType === bt.id ? T.blue : T.textPrimary,
+                        color: blockType === bt.id ? C.blue : C.textPrimary,
                         marginBottom: "3px",
                       }}>{bt.label}</div>
-                      <div style={{ fontSize: "11px", color: T.textMuted, fontFamily: T.fontUI, lineHeight: "1.4" }}>
+                      <div style={{ fontSize: "12.5px", color: C.textMuted, fontFamily: T.fontUI, lineHeight: "1.4" }}>
                         {bt.desc}
                       </div>
-                      <div style={{ fontSize: "10px", color: T.textMuted, fontFamily: T.fontMono, marginTop: "4px" }}>
+                      <div style={{ fontSize: "11.5px", color: C.textMuted, fontFamily: T.fontMono, marginTop: "4px" }}>
                         {bt.examples}
                       </div>
                     </button>
@@ -500,11 +511,11 @@ export default function CustomBlockModal({ isOpen, onClose, onBlockSaved, _authH
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
                   <label style={{ ...labelStyle, margin: 0 }}>Input Ports</label>
                   <button onClick={() => addPort(setInputs)} style={{
-                    fontSize: "12px", color: T.blue, background: "none",
+                    fontSize: "13px", fontWeight: 600, color: C.blue, background: "none",
                     border: "none", cursor: "pointer", fontFamily: T.fontUI,
                   }}>+ Add Input</button>
                 </div>
-                <div style={{ fontSize: "11px", color: T.textMuted, fontFamily: T.fontUI, marginBottom: "8px" }}>
+                <div style={{ fontSize: "12.5px", color: C.textMuted, fontFamily: T.fontUI, marginBottom: "8px" }}>
                   clk and rst are implicit — don't add them here.
                 </div>
                 {inputs.map((p, i) => (
@@ -518,7 +529,7 @@ export default function CustomBlockModal({ isOpen, onClose, onBlockSaved, _authH
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
                   <label style={{ ...labelStyle, margin: 0 }}>Output Ports</label>
                   <button onClick={() => addPort(setOutputs)} style={{
-                    fontSize: "12px", color: T.blue, background: "none",
+                    fontSize: "13px", fontWeight: 600, color: C.blue, background: "none",
                     border: "none", cursor: "pointer", fontFamily: T.fontUI,
                   }}>+ Add Output</button>
                 </div>
@@ -534,11 +545,11 @@ export default function CustomBlockModal({ isOpen, onClose, onBlockSaved, _authH
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
                     <label style={{ ...labelStyle, margin: 0 }}>Internal Signals (optional)</label>
                     <button onClick={() => addPort(setInternals)} style={{
-                      fontSize: "12px", color: T.blue, background: "none",
+                      fontSize: "13px", fontWeight: 600, color: C.blue, background: "none",
                       border: "none", cursor: "pointer", fontFamily: T.fontUI,
                     }}>+ Add</button>
                   </div>
-                  <div style={{ fontSize: "11px", color: T.textMuted, fontFamily: T.fontUI, marginBottom: "8px" }}>
+                  <div style={{ fontSize: "12.5px", color: C.textMuted, fontFamily: T.fontUI, marginBottom: "8px" }}>
                     Internal registers or signals (e.g. the counter register). Helps determine bit widths.
                   </div>
                   {internals.map((p, i) => (
@@ -616,7 +627,7 @@ export default function CustomBlockModal({ isOpen, onClose, onBlockSaved, _authH
                     </div>
                   </div>
                   <div style={{ display: "flex", gap: "12px" }}>
-                    <label style={{ display: "flex", alignItems: "center", gap: "6px", cursor: "pointer", fontSize: "13px", color: T.textSecondary, fontFamily: T.fontUI }}>
+                    <label style={{ display: "flex", alignItems: "center", gap: "6px", cursor: "pointer", fontSize: "13px", color: C.textSecondary, fontFamily: T.fontUI }}>
                       <input type="checkbox" checked={hasEnable} onChange={e => setHasEnable(e.target.checked)} />
                       Has clock enable
                     </label>
@@ -664,11 +675,11 @@ export default function CustomBlockModal({ isOpen, onClose, onBlockSaved, _authH
                     </div>
                   </div>
                   <div style={{ display: "flex", gap: "16px", marginBottom: "10px" }}>
-                    <label style={{ display: "flex", alignItems: "center", gap: "6px", cursor: "pointer", fontSize: "13px", color: T.textSecondary, fontFamily: T.fontUI }}>
+                    <label style={{ display: "flex", alignItems: "center", gap: "6px", cursor: "pointer", fontSize: "13px", color: C.textSecondary, fontFamily: T.fontUI }}>
                       <input type="checkbox" checked={shiftHasEnable} onChange={e => setShiftHasEnable(e.target.checked)} />
                       Has shift enable
                     </label>
-                    <label style={{ display: "flex", alignItems: "center", gap: "6px", cursor: "pointer", fontSize: "13px", color: T.textSecondary, fontFamily: T.fontUI }}>
+                    <label style={{ display: "flex", alignItems: "center", gap: "6px", cursor: "pointer", fontSize: "13px", color: C.textSecondary, fontFamily: T.fontUI }}>
                       <input type="checkbox" checked={shiftHasLoad} onChange={e => setShiftHasLoad(e.target.checked)} />
                       Has parallel load
                     </label>
@@ -717,17 +728,17 @@ export default function CustomBlockModal({ isOpen, onClose, onBlockSaved, _authH
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
                   <div>
                     <label style={{ ...labelStyle, margin: 0 }}>Output Logic</label>
-                    <div style={{ fontSize: "11px", color: T.textMuted, fontFamily: T.fontUI, marginTop: "2px" }}>
+                    <div style={{ fontSize: "12.5px", color: C.textMuted, fontFamily: T.fontUI, marginTop: "2px" }}>
                       Define how each output port is driven.
                     </div>
                   </div>
                   <button onClick={addOutputConfig} style={{
-                    fontSize: "12px", color: T.blue, background: "none",
+                    fontSize: "13px", fontWeight: 600, color: C.blue, background: "none",
                     border: "none", cursor: "pointer", fontFamily: T.fontUI,
                   }}>+ Add Output Rule</button>
                 </div>
                 {outputConfigs.length === 0 && (
-                  <div style={{ textAlign: "center", padding: "20px", color: T.textMuted, fontSize: "13px", fontFamily: T.fontUI }}>
+                  <div style={{ textAlign: "center", padding: "20px", color: C.textMuted, fontSize: "13px", fontFamily: T.fontUI }}>
                     Click "+ Add Output Rule" to define each output port's behavior.
                   </div>
                 )}
@@ -749,16 +760,16 @@ export default function CustomBlockModal({ isOpen, onClose, onBlockSaved, _authH
           {step === 3 && result && (
             <div>
               <div style={{
-                background: `${T.green}18`, border: `1px solid ${T.green}44`,
+                background: `${tint(C.green, 9)}`, border: `1px solid ${tint(C.green, 27)}`,
                 borderRadius: T.r6, padding: "12px 14px", marginBottom: "16px",
                 display: "flex", alignItems: "center", gap: "10px",
               }}>
-                <span style={{ fontSize: "18px" }}>✅</span>
+                <CheckCircle2 size={20} color={C.green} aria-hidden="true" style={{ flexShrink: 0 }} />
                 <div>
-                  <div style={{ fontSize: "13px", fontWeight: "600", color: T.green, fontFamily: T.fontUI }}>
+                  <div style={{ fontSize: "13px", fontWeight: "600", color: C.green, fontFamily: T.fontUI }}>
                     Block generated and verified
                   </div>
-                  <div style={{ fontSize: "11px", color: T.textMuted, fontFamily: T.fontUI }}>
+                  <div style={{ fontSize: "12.5px", color: C.textMuted, fontFamily: T.fontUI }}>
                     iverilog syntax check passed. Ready to save.
                   </div>
                 </div>
@@ -766,9 +777,9 @@ export default function CustomBlockModal({ isOpen, onClose, onBlockSaved, _authH
               <div style={{ marginBottom: "12px" }}>
                 <label style={labelStyle}>Generated Verilog</label>
                 <pre style={{
-                  background: T.bg0, border: `1px solid ${T.border1}`,
+                  background: C.bg0, border: `1px solid ${C.border1}`,
                   borderRadius: T.r6, padding: "12px", fontSize: "11px",
-                  fontFamily: T.fontMono, color: T.textSecondary,
+                  fontFamily: T.fontMono, color: C.textSecondary,
                   overflowX: "auto", maxHeight: "260px", overflowY: "auto",
                   whiteSpace: "pre", margin: 0,
                 }}>
@@ -781,12 +792,12 @@ export default function CustomBlockModal({ isOpen, onClose, onBlockSaved, _authH
                   {result.schema?.ports?.map((p, i) => (
                     <span key={i} style={{
                       fontSize: "11px", fontFamily: T.fontMono,
-                      background: p.dir === "input" ? `${T.blue}18` : `${T.green}18`,
-                      border: `1px solid ${p.dir === "input" ? T.blue + "33" : T.green + "33"}`,
+                      background: p.dir === "input" ? `${tint(C.blue, 9)}` : `${tint(C.green, 9)}`,
+                      border: `1px solid ${p.dir === "input" ? tint(C.blue, 20) : tint(C.green, 20)}`,
                       borderRadius: "4px", padding: "3px 8px",
-                      color: p.dir === "input" ? T.blue : T.green,
+                      color: p.dir === "input" ? C.blue : C.green,
                     }}>
-                      {p.dir === "input" ? "→" : "←"} {p.name} [{p.width}]
+                      {p.dir === "input" ? <ArrowRight size={12} aria-hidden="true" /> : <ArrowLeft size={12} aria-hidden="true" />} {p.name} [{p.width}]
                     </span>
                   ))}
                 </div>
@@ -796,9 +807,9 @@ export default function CustomBlockModal({ isOpen, onClose, onBlockSaved, _authH
 
           {error && (
             <div style={{
-              background: `${T.red}18`, border: `1px solid ${T.red}44`,
+              background: `${tint(C.red, 9)}`, border: `1px solid ${tint(C.red, 27)}`,
               borderRadius: T.r6, padding: "10px 12px", marginTop: "12px",
-              fontSize: "12px", color: T.red, fontFamily: T.fontUI,
+              fontSize: "12px", color: C.red, fontFamily: T.fontUI,
             }}>
               {error}
             </div>
@@ -808,16 +819,16 @@ export default function CustomBlockModal({ isOpen, onClose, onBlockSaved, _authH
         {/* Footer */}
         <div style={{
           display: "flex", justifyContent: "space-between", alignItems: "center",
-          padding: "14px 20px", background: T.bg2,
-          borderTop: `1px solid ${T.border0}`, flexShrink: 0,
+          padding: "14px 20px", background: C.bg2,
+          borderTop: `1px solid ${C.border0}`, flexShrink: 0,
         }}>
           <button
             onClick={() => step > 0 && step < 3 ? setStep(s => s - 1) : handleClose()}
             style={{
               height: "34px", padding: "0 16px",
-              background: "none", border: `1px solid ${T.border2}`,
-              borderRadius: T.r6, color: T.textMuted,
-              fontSize: "13px", cursor: "pointer", fontFamily: T.fontUI,
+              background: "none", border: `1px solid ${C.border2}`,
+              borderRadius: T.r6, color: C.textPrimary,
+              fontSize: "14px", cursor: "pointer", fontFamily: T.fontUI,
             }}>
             {step === 0 ? "Cancel" : step === 3 ? "Close" : "Back"}
           </button>
@@ -829,14 +840,14 @@ export default function CustomBlockModal({ isOpen, onClose, onBlockSaved, _authH
                 disabled={!canProceed()}
                 style={{
                   height: "34px", padding: "0 20px",
-                  background: canProceed() ? `${T.blue}22` : T.border2,
-                  border: `1px solid ${canProceed() ? T.blue + "55" : T.border2}`,
+                  background: canProceed() ? `${tint(C.blue, 13)}` : C.border2,
+                  border: `1px solid ${canProceed() ? tint(C.blue, 33) : C.border2}`,
                   borderRadius: T.r6,
-                  color: canProceed() ? T.blue : T.textMuted,
-                  fontSize: "13px", fontWeight: "600", cursor: canProceed() ? "pointer" : "not-allowed",
+                  color: canProceed() ? C.blue : C.textMuted,
+                  fontSize: "14px", fontWeight: "600", cursor: canProceed() ? "pointer" : "not-allowed",
                   fontFamily: T.fontUI,
                 }}>
-                Next →
+                Next
               </button>
             )}
             {step === 2 && (
@@ -845,14 +856,14 @@ export default function CustomBlockModal({ isOpen, onClose, onBlockSaved, _authH
                 disabled={!canProceed() || generating}
                 style={{
                   height: "34px", padding: "0 20px",
-                  background: canProceed() ? `${T.blue}22` : T.border2,
-                  border: `1px solid ${canProceed() ? T.blue + "55" : T.border2}`,
+                  background: canProceed() ? `${tint(C.blue, 13)}` : C.border2,
+                  border: `1px solid ${canProceed() ? tint(C.blue, 33) : C.border2}`,
                   borderRadius: T.r6,
-                  color: canProceed() ? T.blue : T.textMuted,
-                  fontSize: "13px", fontWeight: "600", cursor: canProceed() ? "pointer" : "not-allowed",
+                  color: canProceed() ? C.blue : C.textMuted,
+                  fontSize: "14px", fontWeight: "600", cursor: canProceed() ? "pointer" : "not-allowed",
                   fontFamily: T.fontUI,
                 }}>
-                {generating ? "Generating..." : "Generate Block ⚡"}
+                {generating ? "Generating…" : "Generate block"}
               </button>
             )}
             {step === 3 && result && (
@@ -861,14 +872,14 @@ export default function CustomBlockModal({ isOpen, onClose, onBlockSaved, _authH
                 disabled={saving}
                 style={{
                   height: "34px", padding: "0 20px",
-                  background: `${T.green}22`,
-                  border: `1px solid ${T.green}55`,
-                  borderRadius: T.r6, color: T.green,
+                  background: `${tint(C.green, 13)}`,
+                  border: `1px solid ${tint(C.green, 33)}`,
+                  borderRadius: T.r6, color: C.green,
                   fontSize: "13px", fontWeight: "600",
                   cursor: saving ? "not-allowed" : "pointer",
                   fontFamily: T.fontUI,
                 }}>
-                {saving ? "Saving..." : "Save to My Blocks ✓"}
+                {saving ? "Saving…" : "Save to My Blocks"}
               </button>
             )}
           </div>
