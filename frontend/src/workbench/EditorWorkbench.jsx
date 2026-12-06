@@ -387,7 +387,7 @@ export default function EditorWorkbench({
     <>
       <WorkbenchShell
         physicalActive={workspace === "physical"}
-        physical={<PDWorkspace active={workspace === "physical"} verilogFiles={c.verilogFiles} onExit={() => setWorkspace("design")} />}
+        physical={<PDWorkspace key={c.projectSession} active={workspace === "physical"} verilogFiles={c.verilogFiles} onExit={() => setWorkspace("design")} />}
         applicationBar={
           <ApplicationBar
             {...c}

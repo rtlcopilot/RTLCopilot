@@ -566,14 +566,14 @@ export default function App() {
   const modalOpen = isAuthOpen || showOnboarding || isCustomBlockOpen || isByokOpen || isFeedbackOpen;
   useEffect(() => {
     const key = (e) => {
-      const action = resolveShortcut(e, { modalOpen: modalOpen || !!document.querySelector(".wb-pd:not([hidden])"), hasTextSelection: !!window.getSelection?.()?.toString() });
+      const action = resolveShortcut(e, { modalOpen: modalOpen || docState.activeId !== "canvas" || !!document.querySelector(".wb-pd:not([hidden])"), hasTextSelection: !!window.getSelection?.()?.toString() });
       if (!action || ["rtl", "simulate", "check"].includes(action.id)) return;
       e.preventDefault();
       shortcutRef.current(action);
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [modalOpen]);
+  }, [modalOpen, docState.activeId]);
 
   // ── Documents ─────────────────────────────────────────────────────────────
   const openDoc = useCallback((doc) => setDocState((s) => openDocument(s, doc)), []);
@@ -1201,7 +1201,7 @@ export default function App() {
       )}
 
       <EditorWorkbench offline={OFFLINE_MODE}
-        controls={{physicalRequest, modalOpen: isAuthOpen || showOnboarding || isCustomBlockOpen || isByokOpen || isFeedbackOpen, setHasEntered, setCurrentPage, user, isAiOpen, setIsAiOpen, byokKey, setIsByokOpen,
+        controls={{physicalRequest, projectSession: artifacts.projectSession, modalOpen: isAuthOpen || showOnboarding || isCustomBlockOpen || isByokOpen || isFeedbackOpen, setHasEntered, setCurrentPage, user, isAiOpen, setIsAiOpen, byokKey, setIsByokOpen,
         runDRC, triggerClockTick, rtlReady, tbReady, rtlStatus, tbStatus, simStatus, exportReady, exportReason, simBlocked, simBlockedReason,
         openFeedback, docState, openDoc, closeDoc, openRtl, openTestbench,
         undo: graph.undo, redo: graph.redo, canUndo: graph.canUndo, canRedo: graph.canRedo, nodes, simulating, generateVerilog, generateTB, runSimulation,

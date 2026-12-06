@@ -76,7 +76,8 @@ const NodeWrapper = ({
     });
     ro.observe(el);
     return () => ro.disconnect();
-  });
+    // Re-fit when content that changes block size changes; ResizeObserver covers the rest.
+  }, [data, customStyle.minWidth]);
 
   return (
     <div ref={ref} className="rtl-component" style={{ ...customStyle, position: "relative" }}>
