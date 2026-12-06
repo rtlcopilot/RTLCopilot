@@ -6,6 +6,13 @@ const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onC
   const [collapsed, setCollapsed] = React.useState({});
   const [myBlocksCollapsed, setMyBlocksCollapsed] = React.useState(false);
   const [sidebarOpen, setSidebarOpen] = React.useState(true);
+  const [query, setQuery] = React.useState("");
+  const q = query.trim().toLowerCase();
+  const matches = (label) => !q || label.toLowerCase().includes(q);
+  const visibleCategories = COMPONENT_CATEGORIES
+    .map((cat) => ({ cat, items: cat.items.filter((i) => matches(i.label) || (q && cat.label.toLowerCase().includes(q))) }))
+    .filter((x) => x.items.length > 0);
+  const visibleCustom = customBlocks.filter((b) => matches(b.name));
 
   const toggle = (label) =>
     setCollapsed((prev) => ({ ...prev, [label]: !prev[label] }));
@@ -108,6 +115,24 @@ const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onC
             </button>
           </div>
 
+          <div className="wb-library-search">
+            <input
+              type="search"
+              aria-label="Search blocks"
+              placeholder="Search blocks…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === "Escape") setQuery("");
+                if (e.key === "Enter" && visibleCategories[0]) { setSelected(visibleCategories[0].items[0]); }
+              }}
+            />
+          </div>
+          {q && visibleCategories.length === 0 && visibleCustom.length === 0 && (
+            <div style={{ padding: "10px 14px", fontSize: "12px", color: T.textMuted }}>No blocks match “{query}”.</div>
+          )}
+
           {/* ── My Blocks category ── */}
           <div style={{ borderBottom: `1px solid ${T.border0}` }}>
             <button
@@ -149,7 +174,7 @@ const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onC
               }}>▾</span>
             </button>
 
-            {!myBlocksCollapsed && (
+            {(q ? visibleCustom.length > 0 : !myBlocksCollapsed) && (
               <div style={{ paddingBottom: "4px" }}>
                 {/* Create new custom block button */}
                 <button
@@ -178,7 +203,7 @@ const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onC
                 </button>
 
                 {/* Saved custom blocks */}
-                {customBlocks.length === 0 && (
+                {customBlocks.length === 0 && !q && (
                   <div style={{
                     padding: "8px 14px 8px 28px",
                     fontSize: "11px", color: T.textMuted,
@@ -187,7 +212,7 @@ const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onC
                     No custom blocks yet. Create one above.
                   </div>
                 )}
-                {customBlocks.map((block) => {
+                {visibleCustom.map((block) => {
                   const isSelected = selected?.customBlockId === block.id;
                   const customItem = {
                     label: block.name,
@@ -269,7 +294,7 @@ const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onC
           </div>
 
           {/* ── Built-in categories ── */}
-          {COMPONENT_CATEGORIES.map((cat) => (
+          {visibleCategories.map(({ cat, items }) => (
             <div key={cat.label} style={{ borderBottom: `1px solid ${T.border0}` }}>
               <button
                 onClick={() => toggle(cat.label)}
@@ -307,9 +332,9 @@ const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onC
                 </span>
               </button>
 
-              {!collapsed[cat.label] && (
+              {(q || !collapsed[cat.label]) && (
                 <div style={{ paddingBottom: "4px" }}>
-                  {cat.items.map((item) => {
+                  {items.map((item) => {
                     const isSelected = selected?.label === item.label;
                     return (
                       <button

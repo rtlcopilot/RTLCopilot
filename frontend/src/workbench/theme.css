@@ -1097,3 +1097,51 @@ button {
   background: var(--block-text) !important;
   border-color: var(--block-text) !important;
 }
+
+/* Inspector */
+.wb-field { display: grid; gap: 4px; margin-bottom: 10px; }
+.wb-field label { font-size: 11px; color: var(--muted); }
+.wb-field input, .wb-field select {
+  height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 7px;
+  background: var(--panel); color: var(--ink); font: 13px "Ioskeley Mono", monospace;
+}
+.wb-field input[aria-invalid="true"] { border-color: var(--error, #c0392b); }
+.wb-field-readonly { font: 12px "Ioskeley Mono", monospace; color: var(--ink); overflow-wrap: anywhere; }
+.wb-field-error { font-size: 11px; color: var(--error, #c0392b); }
+.wb-warning { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; font-size: 12px; }
+.wb-warning span { flex: 1; }
+.wb-danger { width: 100%; justify-content: center; margin-top: 4px; }
+.react-flow__node.selected .rtl-component, .react-flow__node.selected .rtl-state-symbol {
+  outline: 2px solid var(--selection); outline-offset: 2px;
+}
+.wb-library-search { margin: 8px 10px 4px; }
+.wb-library-search input {
+  width: 100%; height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 7px;
+  background: var(--panel); color: var(--ink); font: 13px Inter, system-ui, sans-serif;
+}
+
+/* Documents */
+.wb-doc-tabs button[role="tab"] { position: relative; }
+.wb-doc-close { margin-left: 6px; padding: 0 4px; border: 0; background: none; color: var(--muted); cursor: pointer; border-radius: 4px; }
+.wb-doc-close:hover { background: var(--hover, #0001); color: var(--ink); }
+.wb-document [hidden] { display: none !important; }
+.wb-code-doc { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--panel); }
+.wb-code-bar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.wb-code-spacer { flex: 1; }
+.wb-code-meta { color: var(--muted); font-size: 11px; }
+.wb-chip { padding: 1px 8px; border: 1px solid var(--line); border-radius: 10px; font-size: 11px; }
+.wb-chip[data-status="current"] { color: var(--selection); border-color: var(--selection); }
+.wb-chip[data-status="stale"] { color: var(--error); border-color: var(--error); }
+.wb-code-search { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 7px; padding: 0 6px; height: 28px; }
+.wb-code-search input { border: 0; background: none; color: var(--ink); width: 120px; outline: none; font: 12px Inter, system-ui, sans-serif; }
+.wb-code { flex: 1; min-height: 0; overflow: auto; font: 13px/1.5 "Ioskeley Mono", monospace; }
+.wb-code ol { margin: 0; padding: 8px 0; list-style: none; min-width: max-content; }
+.wb-code li { display: flex; white-space: pre; padding-right: 16px; }
+.wb-code li[data-active] { background: color-mix(in srgb, var(--selection) 14%, transparent); }
+.wb-code .ln { width: 52px; padding-right: 12px; text-align: right; color: var(--muted); user-select: none; flex: none; }
+.wb-code mark { background: color-mix(in srgb, var(--selection) 30%, transparent); color: inherit; }
+.wb-empty-doc { display: grid; place-items: center; height: 100%; padding: 24px; color: var(--muted); text-align: center; }
+.wb-settings-doc { padding: 20px 24px; max-width: 560px; overflow: auto; height: 100%; }
+.wb-param-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.wb-param-row input { height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--ink); font: 13px "Ioskeley Mono", monospace; }
+.wb-evidence-row { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; }

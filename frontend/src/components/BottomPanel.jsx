@@ -19,6 +19,7 @@ const BottomPanel = ({
   verifyIntent, setVerifyIntent,
   runVerification, runAutoVerification,
   setCurrentPage,
+  onRevealObject,
 }) => {
   if (!showBottomPanel) return null;
 
@@ -47,9 +48,7 @@ const BottomPanel = ({
       <div style={{ display: "flex", alignItems: "center", background: T.bg2, borderBottom: `1px solid ${T.border0}`, padding: "0 14px", flexShrink: 0 }}>
         {[
           { id: "stimulus", label: "Stimulus" },
-          { id: "rtl",      label: "RTL" },
-          { id: "tb",       label: "Testbench" },
-          { id: "drc",      label: drcLogs.some((l) => l.type === "error") ? "⚡ DRC ●" : "DRC" },
+          { id: "drc",      label: drcLogs.some((l) => l.type === "error") ? "⚡ Design checks ●" : "Design checks" },
           { id: "verify",   label: "✦ Verify" },
           { id: "pd",       label: "⬡ Physical Design" },
         ].map((tab) => (
@@ -203,66 +202,13 @@ const BottomPanel = ({
           </div>
         )}
 
-        {/* ── RTL TAB ── */}
-        {activeTab === "rtl" && (
-          <div style={{ flex: 1, display: "flex", overflow: "hidden" }}>
-            {/* File tree */}
-            <div style={{ width: "168px", flexShrink: 0, background: T.bg2, borderRight: `1px solid ${T.border0}`, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-              <div style={{ padding: "7px 12px 5px", fontSize: "16px", fontWeight: "700", color: T.textMuted, letterSpacing: "1.5px", textTransform: "uppercase", fontFamily: T.fontMono, borderBottom: `1px solid ${T.border0}` }}>Files</div>
-              <div style={{ overflowY: "auto", flex: 1 }}>
-                {Object.keys(verilogFiles).length === 0 ? (
-                  <div style={{ padding: "14px 12px", fontSize: "17px", color: T.textMuted, fontFamily: T.fontUI, lineHeight: 1.5 }}>Click ◈ RTL to generate</div>
-                ) : Object.keys(verilogFiles).map((fname) => {
-                  const isTop    = fname === "top.v";
-                  const isActive = fname === activeRtlFile;
-                  const lineCount = verilogFiles[fname]?.split("\n").length ?? 0;
-                  const fileColor = isTop ? T.green : fname.startsWith("mux_") ? T.cyan : fname.startsWith("counter_") ? T.amber : fname.startsWith("shiftreg_") ? "#a78bfa" : fname.startsWith("fifo_") ? "#fb923c" : fname.startsWith("penc_") ? T.purple : fname.startsWith("sync2ff_") ? T.sigClock : fname.startsWith("reg_") ? T.blue : fname.startsWith("fsm_") ? T.red : T.textSecondary;
-                  return (
-                    <button key={fname} onClick={() => setActiveRtlFile(fname)}
-                      style={{ width: "100%", textAlign: "left", padding: "6px 12px", background: isActive ? `${fileColor}14` : "transparent", border: "none", borderLeft: isActive ? `2px solid ${fileColor}` : "2px solid transparent", cursor: "pointer", transition: "all 0.1s ease", display: "flex", flexDirection: "column", gap: "1px" }}
-                      onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = T.bg4; }}
-                      onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = "transparent"; }}>
-                      <span style={{ fontFamily: T.fontMono, fontSize: "17px", color: isActive ? fileColor : T.textSecondary, fontWeight: isActive ? "600" : "400", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "block", maxWidth: "140px" }}>{fname}</span>
-                      <span style={{ fontSize: "16px", color: T.textMuted, fontFamily: T.fontMono }}>{lineCount} lines</span>
-                    </button>
-                  );
-                })}
-              </div>
-              {Object.keys(verilogFiles).length > 0 && (
-                <div style={{ padding: "6px 12px", borderTop: `1px solid ${T.border0}`, fontSize: "16px", color: T.textMuted, fontFamily: T.fontMono }}>
-                  {Object.keys(verilogFiles).length} file{Object.keys(verilogFiles).length !== 1 ? "s" : ""} · {Object.values(verilogFiles).reduce((a, c) => a + (c?.split("\n").length ?? 0), 0)} lines
-                </div>
-              )}
-            </div>
-            {/* Code viewer */}
-            <div style={{ flex: 1, display: "flex", flexDirection: "column", background: T.bg0, overflow: "hidden" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "4px 14px", background: T.bg2, borderBottom: `1px solid ${T.border0}`, flexShrink: 0 }}>
-                <span style={{ fontFamily: T.fontMono, fontSize: "17px", color: T.textSecondary }}>{activeRtlFile || "—"}{verilogFiles[activeRtlFile] ? ` · ${verilogFiles[activeRtlFile].split("\n").length} lines` : ""}</span>
-              </div>
-              <textarea value={verilogFiles[activeRtlFile] || (Object.keys(verilogFiles).length === 0 ? "// Click ◈ RTL to generate code..." : "// Select a file from the panel on the left")} readOnly
-                style={{ flex: 1, padding: "14px 18px", fontFamily: T.fontMono, fontSize: "13px", border: "none", background: "transparent", color: activeRtlFile === "top.v" ? T.green : T.blue, lineHeight: "1.65", resize: "none", outline: "none" }} />
-            </div>
-          </div>
-        )}
-
-        {/* ── TESTBENCH TAB ── */}
-        {activeTab === "tb" && (
-          <div style={{ flex: 1, display: "flex", flexDirection: "column", background: T.bg0, overflow: "hidden" }}>
-            <div style={{ padding: "5px 14px", background: T.bg2, borderBottom: `1px solid ${T.border0}`, fontSize: "18px", color: T.textMuted, fontFamily: T.fontMono }}>
-              top_tb.v{testbenchCode ? ` · ${testbenchCode.split("\n").length} lines` : ""}
-            </div>
-            <textarea value={testbenchCode || "// Click ◈ TB to generate testbench..."} readOnly
-              style={{ flex: 1, padding: "14px 18px", fontFamily: T.fontMono, fontSize: "13px", border: "none", background: "transparent", color: T.blue, lineHeight: "1.7", resize: "none", outline: "none" }} />
-          </div>
-        )}
-
         {/* ── DRC TAB ── */}
         {activeTab === "drc" && (
           <div style={{ flex: 1, overflowY: "auto", padding: "10px 14px", background: T.bg0 }}>
             {drcLogs.length === 0 ? (
-              <div style={{ padding: "20px", textAlign: "center", fontSize: "12px", color: T.textMuted, fontFamily: T.fontUI }}>Run ⚡ DRC to check your circuit</div>
+              <div style={{ padding: "20px", textAlign: "center", fontSize: "12px", color: T.textMuted, fontFamily: T.fontUI }}>Run Check Design to review your circuit</div>
             ) : drcLogs.map((entry, i) => (
-              <div key={i} style={{ padding: "7px 12px", marginBottom: "4px", borderRadius: T.r6, background: entry.type === "error" ? `${T.red}0a` : entry.type === "warn" ? `${T.amber}0a` : entry.type === "pass" ? `${T.green}0a` : T.bg2, border: `1px solid ${entry.type === "error" ? T.red + "33" : entry.type === "warn" ? T.amber + "33" : entry.type === "pass" ? T.green + "33" : T.border1}` }}>
+              <div key={i} {...(entry.objectId ? { role: "button", tabIndex: 0, title: "Show in canvas", onClick: () => onRevealObject?.(entry.objectId), onKeyDown: (e) => { if (e.key === "Enter") onRevealObject?.(entry.objectId); } } : {})} style={{ cursor: entry.objectId ? "pointer" : "default", padding: "7px 12px", marginBottom: "4px", borderRadius: T.r6, background: entry.type === "error" ? `${T.red}0a` : entry.type === "warn" ? `${T.amber}0a` : entry.type === "pass" ? `${T.green}0a` : T.bg2, border: `1px solid ${entry.type === "error" ? T.red + "33" : entry.type === "warn" ? T.amber + "33" : entry.type === "pass" ? T.green + "33" : T.border1}` }}>
                 <span style={{ fontFamily: T.fontMono, fontSize: "12px", lineHeight: "1.5", color: entry.type === "error" ? T.red : entry.type === "warn" ? T.amber : entry.type === "pass" ? T.green : T.textSecondary }}>{entry.msg}</span>
               </div>
             ))}
