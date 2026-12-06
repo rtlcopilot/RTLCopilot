@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from pydantic import BaseModel, Field
 from typing import List, Dict, Optional
+import sys
 import json
 import re as re
 import os
@@ -124,7 +125,7 @@ def generate_verilog(payload: GenerateRequest):
         ir_path = tf.name
     try:
         result = subprocess.run(
-            ["python", str(EMIT_SCRIPT), ir_path],
+            [sys.executable, str(EMIT_SCRIPT), ir_path],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
             cwd=str(CODEGEN_DIR)
         )
@@ -157,7 +158,7 @@ def generate_testbench(payload: TBRequest):
         tb_ir_path = tf.name
     try:
         result = subprocess.run(
-            ["python", str(TB_SCRIPT), tb_ir_path],
+            [sys.executable, str(TB_SCRIPT), tb_ir_path],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
             cwd=str(CODEGEN_DIR)
         )
@@ -1737,7 +1738,7 @@ def _run_simulation_internal(ir: dict, stimulus: dict, verilog_files: dict) -> d
 
     try:
         tb_result = subprocess.run(
-            ["python", str(TB_SCRIPT), tb_path],
+            [sys.executable, str(TB_SCRIPT), tb_path],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
             cwd=str(CODEGEN_DIR)
         )
@@ -1956,7 +1957,7 @@ async def ai_verify(
             ir_path = tf.name
         try:
             vg = subprocess.run(
-                ["python", str(EMIT_SCRIPT), ir_path],
+                [sys.executable, str(EMIT_SCRIPT), ir_path],
                 capture_output=True, text=True, encoding="utf-8",
                 errors="replace", cwd=str(CODEGEN_DIR)
             )
@@ -2146,7 +2147,7 @@ FAIL COUNT: {fail_count}
             ir_path = tf.name
         try:
             vg = subprocess.run(
-                ["python", str(EMIT_SCRIPT), ir_path],
+                [sys.executable, str(EMIT_SCRIPT), ir_path],
                 capture_output=True, text=True, encoding="utf-8",
                 errors="replace", cwd=str(CODEGEN_DIR)
             )
@@ -2347,7 +2348,7 @@ async def ai_auto_verify(
             ir_path = tf.name
         try:
             vg = subprocess.run(
-                ["python", str(EMIT_SCRIPT), ir_path],
+                [sys.executable, str(EMIT_SCRIPT), ir_path],
                 capture_output=True, text=True, encoding="utf-8",
                 errors="replace", cwd=str(CODEGEN_DIR)
             )

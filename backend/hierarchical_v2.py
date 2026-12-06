@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import json
 import re
 import math
@@ -1224,7 +1225,7 @@ async def _run_hierarchical_v2_from_hierarchy(
 
 
         vg = _sp.run(
-            ["python", str(EMIT_SCRIPT), ir_path],
+            [sys.executable, str(EMIT_SCRIPT), ir_path],
             capture_output=True, text=True, encoding="utf-8",
             errors="replace", cwd=str(CODEGEN_DIR)
         )
