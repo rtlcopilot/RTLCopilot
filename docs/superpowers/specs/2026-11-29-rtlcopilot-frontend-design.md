@@ -165,9 +165,30 @@ Copper indicates application focus and active marks. Keep graph selection green,
 
 A waveform's unknown value uses an `X` label and error-pattern treatment; high impedance uses `Z` and a dashed line. Selection and errors must remain distinguishable when combined. PD preview images retain the renderer's own layer colors; do not apply a CSS tint or theme inversion to an artifact image.
 
+### Component outline update and proposed section palette
+
+User reference (29 November 2026): yellow-on-black electronics diagram. The bright-stroke median sampled from the provided JPEG is approximately `#F3F330`. Use this for resting component outlines in Dark; use `#8A8500` in Light to retain visibility on paper-white surfaces. Apply the same outline to ordinary/custom blocks and FSM state symbols. Text inside individual blocks, including labels and editable values, is black (`#000000`) in Light and white (`#FFFFFF`) in Dark. Pin dots also use black in Light and white in Dark, overriding the earlier colored-port treatment. Keep port role/direction/width labels so identity does not depend on color. Category accents belong to library sections rather than block text. Keep green selection and existing diagnostic indicators distinct. This replaces the neutral resting component border; shell dividers remain neutral.
+
+The user approved the category accents below; they are now applied to block-library section labels, markers, and selected-item accents, including Custom. Use them sparingly for section labels, small category markers, or a subtle header tint; avoid filling whole blocks with saturated color. Keep the common yellow/gold outline across categories.
+
+| Block section | Dark accent | Light accent |
+| --- | --- | --- |
+| I/O | `#9CCFE7` sky | `#286482` |
+| Combinational | `#B8A8E8` lavender | `#665092` |
+| Routing | `#8FCBB8` seafoam | `#356B5B` |
+| Sequential | `#E5BF86` sand | `#805A25` |
+| Arithmetic | `#DD9DAB` dusty rose | `#8C4555` |
+| Memory | `#9EBBE8` periwinkle blue | `#45658D` |
+| Utility | `#B7C993` sage | `#596D32` |
+| Custom | `#C8AAD6` mauve | `#79578A` |
+
+Recommended direction: charcoal surfaces, the shared yellow outline, and these muted accents. Keep warning/error colors reserved for actual findings rather than borrowing the outline yellow as a success or warning claim.
+
 ### Type, space, and shape
 
-Adopt Inter for interface text and JetBrains Mono for code, signal names, numbers, and keyboard hints. Bundle fonts so the local application does not require a Google Fonts request. Use 13 px body/controls, 12 px secondary text, 11 px compact metadata, 14 px panel titles, 16 px dialog headings, and 24 px start-screen heading. Code defaults to 13 px with adjustable zoom; line height is 1.5.
+Adopt Inter for interface text and Ioskeley Mono for code, signal names, numbers, logs, waveform readouts, and keyboard hints. This replaces the earlier JetBrains Mono choice following the user’s decision on 29 November 2026. Bundle fonts locally so the application does not require an external font request. Use 13 px body/controls, 12 px secondary text, 11 px compact metadata, 14 px panel titles, 16 px dialog headings, and 24 px start-screen heading. Code defaults to 13 px with adjustable zoom; line height is 1.5.
+
+Use the unmodified Standard Ioskeley Mono WOFF2 web build, Normal width, with regular (400), medium (500), and bold (700) weights where available. Disable programming ligatures in HDL, logs, and signal readouts so operators retain their literal appearance. Use `"Ioskeley Mono", monospace` as the technical font stack. Preserve the upstream copyright notices and full SIL Open Font License 1.1 alongside bundled assets and in distributed application notices; the font retains its OFL license independently of the application license. Sources: [font project](https://ahatem.github.io/IoskeleyMono/) and [license](https://github.com/ahatem/IoskeleyMono/blob/main/LICENSE).
 
 Use a 4 / 8 / 12 / 16 / 24 px spacing scale. Radii: 4 px keycaps, 6 px rows, 7 px fields, 8 px buttons, 10 px cards, and 12 px dialogs. These larger text and control choices are intentional RTLCopilot adaptations of the denser native Graphite reference.
 
@@ -404,3 +425,15 @@ Local sources inspected for this proposal:
 Open for design review: default theme preference, the proposed dock layout, and review-before-apply for AI. The author recommends Light by default, the docked workbench, and explicit AI Apply. Builders may choose low-level component filenames, CSS organization, syntax-highlighting implementation, and internal state-library details while preserving these contracts. Persistent undo, multi-project workspaces, full OS-window docking, editable generated HDL, and mobile authoring remain deferred.
 
 No application code has been changed and no runtime behavior has been validated by this document. Approval of this proposal would authorize creation of an implementation plan, not retroactively establish that the proposed features already exist.
+
+### Additional palette candidates — not applied
+
+The approved muted category palette remains active. These alternatives retain the shared yellow outline and are offered for later visual comparison:
+
+| Direction | Canvas | Block fill | Supporting accents |
+| --- | --- | --- | --- |
+| Olive instrument | `#11130F` | `#1B2017` | Sage `#B7C993`, cream `#E8DFC3`, muted teal `#8FCBB8` |
+| Blueprint night | `#10151C` | `#192330` | Ice blue `#9CCFE7`, periwinkle `#9EBBE8`, lavender `#B8A8E8` |
+| Warm graphite | `#171412` | `#241E19` | Sand `#E5BF86`, dusty rose `#DD9DAB`, mauve `#C8AAD6` |
+
+Olive instrument is the closest tonal companion to the yellow reference. Blueprint night emphasizes cool technical contrast; warm graphite gives the workspace a softer instrument-panel appearance. These are proposed colors, not verified accessible combinations in every control state.
