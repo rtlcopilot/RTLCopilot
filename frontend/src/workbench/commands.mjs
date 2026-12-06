@@ -12,8 +12,12 @@ export function createCommands({ handlers = {}, capabilities = {} }) {
     [
       "simulate",
       "Run simulation",
-      c.tbReady && !c.simulating,
-      c.simulating ? "Simulation is running." : "Generate a testbench first.",
+      c.tbReady && !c.simulating && !c.simBlocked,
+      c.simulating
+        ? "Simulation is running."
+        : c.tbReady && c.simBlocked
+          ? c.simBlockedReason
+          : "Generate a testbench first.",
     ],
     ["check", "Check design", c.hasNodes, "Add a block first."],
     ["copilot", "Open Copilot", true],
@@ -26,7 +30,9 @@ export function createCommands({ handlers = {}, capabilities = {} }) {
     ["fit", "Fit circuit to view", true],
     ["theme", "Toggle light / dark theme", true],
     ["clock", "Step clock", c.hasNodes, "Add a block first."],
-    ["export", "Export generated files", c.rtlReady, "Generate RTL first."],
+    ["export", "Export generated files", c.exportReady, c.exportReason || "Generate current RTL first."],
+    ["undo", "Undo", c.canUndo, "Nothing to undo."],
+    ["redo", "Redo", c.canRedo, "Nothing to redo."],
   ].map(([id, label, enabled, reason]) => ({
     id,
     label,

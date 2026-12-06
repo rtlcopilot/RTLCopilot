@@ -1,13 +1,21 @@
 import React from "react";
 import { Folder, Check, Activity } from "lucide-react";
+const STATUS_TEXT = {
+  missing: "not generated",
+  current: "current",
+  stale: "out of date",
+  "source-unverified": "source unverified",
+};
+const label = (name, status) => `${name} ${STATUS_TEXT[status] ?? status}`;
 export default function StatusBar({
   offline,
   isDirty,
   isSaving,
   nodeCount,
   edgeCount,
-  rtlReady,
-  tbReady,
+  rtlStatus = "missing",
+  tbStatus = "missing",
+  simStatus = "missing",
 }) {
   return (
     <footer className="wb-status">
@@ -21,18 +29,15 @@ export default function StatusBar({
       <span className="wb-status-optional">
         {nodeCount} blocks · {edgeCount} connections
       </span>
-      <span className="wb-status-end">
-        {rtlReady ? (
-          <>
-            <Check />
-            RTL generated
-          </>
-        ) : (
-          "RTL not generated"
-        )}
+      <span className="wb-status-end" data-status={rtlStatus}>
+        {rtlStatus === "current" && <Check />}
+        {label("RTL", rtlStatus)}
       </span>
-      <span className="wb-status-optional">
-        {tbReady ? "Testbench generated" : "Testbench not generated"}
+      <span className="wb-status-optional" data-status={tbStatus}>
+        {label("Testbench", tbStatus)}
+      </span>
+      <span className="wb-status-optional" data-status={simStatus}>
+        {label("Simulation", simStatus)}
       </span>
     </footer>
   );
