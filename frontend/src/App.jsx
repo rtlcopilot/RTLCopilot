@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import ReactFlow, { Background, useNodesState, useEdgesState, addEdge } from "reactflow";
 import "reactflow/dist/style.css";
 const PDPage = React.lazy(() => import("./PDPage"));
@@ -9,6 +9,9 @@ import { GRID_X, GRID_Y, MAX_COLS } from "./constants";
 import { API_BASE, OFFLINE_MODE, supabase } from "./config";
 
 import { nextFreeIndex, detectLoops, stripNodeForSave } from "./utils";
+import { serializeGraph, sourceFingerprint } from "./workbench/graphSerialization.mjs";
+import useGraphController from "./workbench/useGraphController";
+import useArtifactController from "./workbench/useArtifactController";
 import {
   loadPortContract,
   resolveWidth as pcResolveWidth,
@@ -29,6 +32,7 @@ import { AuthModal, OnboardingModal, FeedbackModal, ByokModal } from "./componen
 import CustomBlockModal from "./components/CustomBlockModal";
 
 let _onboardingShownThisSession = false;
+const EMPTY_FILES = Object.freeze({});
 
 export default function App() {
   const { theme, preferences, updatePreferences } = useWorkbenchTheme();
@@ -56,10 +60,8 @@ export default function App() {
 
   const [selected, setSelected] = useState(COMPONENTS[0]);
 
-  const [verilogFiles,   setVerilogFiles]   = useState({});
   const [canonicalIR,    setCanonicalIR]    = useState(null);  
   const [activeRtlFile,  setActiveRtlFile]  = useState("top.v");
-  const [testbenchCode,  setTestbenchCode]  = useState(null);
   const [tbSteps,        setTbSteps]        = useState([{ time: 0, values: {} }]);
   const [tbConfig,       setTbConfig]       = useState({
     resetType: "sync", resetActive: "high",
@@ -97,7 +99,6 @@ export default function App() {
 
   useEffect(() => { loadPortContract(); }, []);
 
-  const [simulationResult, setSimulationResult] = useState(null);
   const [showWaveform,     setShowWaveform]     = useState(false);
   const [simulating,       setSimulating]       = useState(false);
   const [waveformHeight,   setWaveformHeight]   = useState(420);
@@ -134,8 +135,6 @@ export default function App() {
     setTimeout(() => setIsFeedbackOpen(true), 1800);
   };
 
-  const [rtlReady,  setRtlReady]  = useState(false);
-  const [tbReady,   setTbReady]   = useState(false);
   const [isDirty,   setIsDirty]   = useState(false);
   const [isSaving,  setIsSaving]  = useState(false);
 
@@ -280,10 +279,11 @@ export default function App() {
   const _resetCanvas = () => {
     setNodes([]); setEdges([]);
     setParams([{ name: "DATA_WIDTH", value: "8" }]);
-    setVerilogFiles({}); setTestbenchCode("");
-    setRtlReady(false); setTbReady(false);
+    graph.replaceProjectGraph();
+    artifacts.newProjectSession();
+    setAiLoading(false);
     setCanonicalIR(null);
-    setSimulationResult(null); setShowWaveform(false); setWaveformHeight(420);
+    setShowWaveform(false); setWaveformHeight(420);
     // Clear DRC results too — otherwise a stale "combinational loop" message from
     // the previous circuit keeps blocking simulation of the new one.
     setDrcLogs([]);
@@ -333,26 +333,32 @@ export default function App() {
     }
   };
 
+  const loadSeqRef = useRef(0);
   const loadProject = async (proj) => {
     if (isDirty && nodes.length > 0) {
       if (!window.confirm("You have unsaved changes. Load anyway and lose them?")) return;
     }
+    const loadSeq = ++loadSeqRef.current;
     try {
       const headers = await _authHeaders();
       const res = await fetch(`${API_BASE}/projects/${proj.id}/load`, { headers });
+      if (loadSeq !== loadSeqRef.current) return; // a newer open request superseded this one
       if (res.status === 404) { showToast("Project not found", "error"); await fetchProjects(); return; }
       if (res.status === 403) { showToast("Access denied", "error"); return; }
       const d = await res.json();
+      if (loadSeq !== loadSeqRef.current) return;
       if (d.status === "ok" && d.project?.canvas) {
         const { nodes: ns, edges: es, params: ps } = d.project.canvas;
+        graph.replaceProjectGraph();
+        artifacts.newProjectSession();
+        setAiLoading(false);
         setNodes((ns || []).map((n) => hydrateNode(n)));
         setEdges((es || []).map((e) => ({ ...e, type: e.data?.isFsm ? "fsm" : "smoothstep", animated: false })));
         if (ps) setParams(ps);
         setProjectName(d.project.name); setCurrentProjectId(proj.id);
-        setIsDirty(false); setRtlReady(false); setTbReady(false);
-        setVerilogFiles({}); setTestbenchCode("");
+        setIsDirty(false);
         setCanonicalIR(null);
-        setSimulationResult(null); setShowWaveform(false); setWaveformHeight(420);
+        setShowWaveform(false); setWaveformHeight(420);
         setDrcLogs([]);
         simRunSeqRef.current = 0;
         setVerifyHistory([]);
@@ -424,6 +430,59 @@ export default function App() {
       },
     };
   }, [setNodes, setEdges, handleValueChange, _updateNodeField]);
+
+  // Rehydrate a history snapshot into live ReactFlow state (undo/redo).
+  const applySnapshot = useCallback((snap) => {
+    setCanonicalIR(null);
+    setNodes(snap.nodes.map((n) => hydrateNode(n)));
+    setEdges(snap.edges.map((e) => ({
+      ...e,
+      type: e.data?.isFsm ? "fsm" : "smoothstep",
+      animated: false,
+      style: { strokeWidth: 1.5, stroke: e.data?.isFsm ? T.purple : `${T.blue}cc` },
+    })));
+    setParams(snap.params.map((p) => ({ ...p })));
+    setIsDirty(true);
+  }, [hydrateNode, setNodes, setEdges]);
+
+  const graph = useGraphController({ nodes, edges, params, applySnapshot });
+
+  const sourceFp = useMemo(() => sourceFingerprint(serializeGraph({ nodes, edges, params })), [nodes, edges, params]);
+  const stimulusFp = useMemo(() => JSON.stringify({ tbSteps, tbConfig }), [tbSteps, tbConfig]);
+  const artifacts = useArtifactController({ sourceFp, stimulusFp, revision: graph.revision });
+
+  const verilogFiles  = artifacts.rtl?.content ?? EMPTY_FILES;
+  const testbenchCode = artifacts.testbench?.content ?? null;
+  const simulationResult = artifacts.simulation?.content ?? null;
+  const rtlReady = !!artifacts.rtl;
+  const tbReady  = !!artifacts.testbench;
+  const rtlStatus = artifacts.status.rtl;
+  const tbStatus  = artifacts.status.testbench;
+  const simStatus = artifacts.status.simulation;
+  const exportReady  = rtlStatus === "current" && Object.keys(verilogFiles).length > 0;
+  const exportReason = rtlStatus === "stale" ? "RTL is out of date — regenerate it to export."
+    : rtlStatus === "source-unverified" ? "RTL source could not be verified — regenerate it to export."
+    : "Generate RTL first.";
+  const simBlocked = rtlStatus !== "current" || tbStatus !== "current";
+  const simBlockedReason = rtlStatus !== "current" ? "RTL is out of date — regenerate it first." : "Testbench is out of date — regenerate it first.";
+
+  useEffect(() => {
+    const key = (e) => {
+      if (isAuthOpen || showOnboarding || isCustomBlockOpen || isByokOpen || isFeedbackOpen) return;
+      if (e.target.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"], [aria-modal="true"]')) return;
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === "z" && !e.shiftKey) { e.preventDefault(); graph.undo(); }
+      else if ((k === "z" && e.shiftKey) || k === "y") { e.preventDefault(); graph.redo(); }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [graph.undo, graph.redo, isAuthOpen, showOnboarding, isCustomBlockOpen, isByokOpen, isFeedbackOpen]); // eslint-disable-line
+
+  const acceptAiRtl = useCallback((files, aiNodes, aiEdges) => {
+    const fp = sourceFingerprint(serializeGraph({ nodes: aiNodes, edges: aiEdges, params }));
+    artifacts.setRtl(files, { sourceFingerprint: fp, stimulusFingerprint: null });
+  }, [params, artifacts]); // eslint-disable-line
 
   const handleDeleteCustomBlock = async (blockId) => {
     try {
@@ -778,6 +837,8 @@ export default function App() {
 
 
   const generateVerilog = async () => {
+    const ticket = artifacts.begin("rtl");
+    const stamp = artifacts.snapshotStamp();
     try {
       let ir = canonicalIR ?? compileIR();
       // Patch custom blocks into IR — canonicalIR never contains them
@@ -799,35 +860,55 @@ export default function App() {
         ir = { ...ir, nodes: [...(ir.nodes||[]), ..._newCb], edges: [...(ir.edges||[]), ..._cbEdges] };
       }
       const res = await fetch(`${API_BASE}/generate_verilog`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ir }) });
-      const data = await res.json();
-      if (data.files) { setVerilogFiles(data.files); setActiveRtlFile("top.v"); setRtlReady(true); setTbReady(false); setSimulationResult(null); setShowWaveform(false); showToast("RTL generated", "success"); triggerFeedback("rtl_generated"); }
-      else if (data.verilog) { setVerilogFiles({ "top.v": data.verilog }); setActiveRtlFile("top.v"); setRtlReady(true); setSimulationResult(null); setShowWaveform(false); }
+      const data = await res.json().catch(() => null);
+      if (!artifacts.isLatest(ticket)) { showToast("Discarded RTL result — the design changed while it was generating", "info"); return; }
+      const files = res.ok && data
+        ? (data.files && typeof data.files === "object" && Object.keys(data.files).length ? data.files
+          : typeof data.verilog === "string" && data.verilog ? { "top.v": data.verilog } : null)
+        : null;
+      if (!files) { showToast(data?.error || data?.detail?.toString?.() || "RTL generation failed — previous output kept", "error"); return; }
+      artifacts.setRtl(files, stamp);
+      setActiveRtlFile("top.v"); setShowWaveform(false);
+      showToast("RTL generated", "success"); triggerFeedback("rtl_generated");
     } catch (err) { showToast("Error generating Verilog", "error"); }
   };
 
   const generateTB = async () => {
+    const ticket = artifacts.begin("testbench");
+    const stamp = artifacts.snapshotStamp();
     try {
       const res = await fetch(`${API_BASE}/generate_testbench`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ir: compileIR(), stimulus: { steps: tbSteps, reset_type: tbConfig.resetType, reset_active: tbConfig.resetActive, use_corner_cases: tbConfig.useCornerCases, use_random: tbConfig.useRandom, num_random_steps: Number(tbConfig.numRandomSteps) || 8, random_seed: tbConfig.randomSeed !== "" ? parseInt(tbConfig.randomSeed, 10) : null, sim_duration_ns: Number(tbConfig.simDurationNs) || 2000 } }),
       });
-      const data = await res.json();
-      setTestbenchCode(data.testbench); setTbReady(true); setTbConfigDirty(false);
+      const data = await res.json().catch(() => null);
+      if (!artifacts.isLatest(ticket)) { showToast("Discarded testbench result — the design changed while it was generating", "info"); return; }
+      if (!res.ok || typeof data?.testbench !== "string" || !data.testbench) { showToast(data?.error || "Testbench generation failed — previous output kept", "error"); return; }
+      artifacts.setTestbench(data.testbench, stamp); setTbConfigDirty(false);
       showToast("Testbench generated", "success");
     } catch (err) { showToast("Error generating Testbench", "error"); }
   };
 
   const runSimulation = async () => {
-    if (!verilogFiles["top.v"] || !testbenchCode) { showToast("Generate RTL and Testbench first", "error"); return; }
+    const rtlA = artifacts.rtl, tbA = artifacts.testbench;
+    if (!rtlA?.content["top.v"] || !tbA?.content) { showToast("Generate RTL and Testbench first", "error"); return; }
+    if (simBlocked) { showToast(simBlockedReason, "error"); return; }
     const hasLoops = detectLoops(nodes, edges).length > 0;
     if (hasLoops) { showToast("Fix combinational loops (DRC tab) before simulating", "error"); setShowBottomPanel(true); setActiveTab("drc"); return; }
+    const ticket = artifacts.begin("simulation");
+    // Stamp by the inputs actually simulated, not by whatever the graph is when it finishes.
+    const stamp = {
+      sourceFingerprint: rtlA.sourceFingerprint === tbA.sourceFingerprint ? rtlA.sourceFingerprint : `${rtlA.sourceFingerprint}|${tbA.sourceFingerprint}`,
+      stimulusFingerprint: tbA.stimulusFingerprint,
+    };
     setSimulating(true);
     try {
-      const response = await fetch(`${API_BASE}/simulate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ verilog_files: verilogFiles, testbench: testbenchCode }) });
-      const result = await response.json();
-      if (result.status === "success") {
+      const response = await fetch(`${API_BASE}/simulate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ verilog_files: rtlA.content, testbench: tbA.content }) });
+      const result = await response.json().catch(() => null);
+      if (!artifacts.isLatest(ticket)) { showToast("Discarded simulation result — the design changed while it was running", "info"); return; }
+      if (response.ok && result?.status === "success") {
         const runKey = ++simRunSeqRef.current;
-        setSimulationResult({ ...result, _runKey: runKey });
+        artifacts.setSimulation({ ...result, _runKey: runKey }, stamp);
         setShowWaveform(true);
         setWaveformHeight((h) => (h >= 200 ? h : 420));
         showToast("Simulation complete", "success");
@@ -844,6 +925,7 @@ export default function App() {
     if (tbConfig.useRandom && !hasManualStepsWithExpected) { setVerifyRandomWarning(true); return; }
     setVerifyRandomWarning(false);
     setVerifyLoading(true);
+    const ticket = artifacts.begin("verify");
     try {
       const headers = await _authHeaders();
       const res = await fetch(`${API_BASE}/ai_verify`, {
@@ -851,6 +933,7 @@ export default function App() {
         body: JSON.stringify({ ir: compileIR(), verilog_files: verilogFiles, design_intent: verifyIntent.trim(), stimulus: { steps: tbSteps, reset_type: tbConfig.resetType, reset_active: tbConfig.resetActive, use_corner_cases: tbConfig.useCornerCases, use_random: tbConfig.useRandom, num_random_steps: Number(tbConfig.numRandomSteps) || 8, random_seed: tbConfig.randomSeed !== "" ? parseInt(tbConfig.randomSeed, 10) : null, sim_duration_ns: Number(tbConfig.simDurationNs) || 2000 } }),
       });
       const data = await res.json();
+      if (!artifacts.isLatest(ticket)) { showToast("Discarded verification result — the design changed while it was running", "info"); return; }
       const lastIter = (data.iterations || []).slice(-1)[0] || {};
       if (data.status !== "ok") { setVerifyHistory((h) => [...h, { role: "agent", text: data.error || data.summary || "Verification failed.", verdict: "error", pass_count: 0, fail_count: 0, iterations: [], testbench: "", console: "" }]); return; }
       setVerifyHistory((h) => [...h, { role: "agent", text: data.summary, verdict: data.verdict, pass_count: data.pass_count, fail_count: data.fail_count, issue_type: data.issue_type || "", next_action: data.next_action || "", iterations: data.iterations || [], edits: data.edits_applied || [], testbench: lastIter.testbench || "", console: lastIter.console || "" }]);
@@ -861,10 +944,12 @@ export default function App() {
   const runAutoVerification = async () => {
     if (!verilogFiles["top.v"]) { showToast("Generate RTL first (◈ RTL)", "error"); return; }
     setVerifyAutoLoading(true);
+    const ticket = artifacts.begin("auto_verify");
     try {
       const headers = await _authHeaders();
       const res = await fetch(`${API_BASE}/ai_auto_verify`, { method: "POST", headers, body: JSON.stringify({ ir: compileIR(), verilog_files: verilogFiles }) });
       const data = await res.json();
+      if (!artifacts.isLatest(ticket)) { showToast("Discarded verification result — the design changed while it was running", "info"); return; }
       if (data.status !== "ok") { setVerifyHistory((h) => [...h, { role: "auto_agent", text: data.error || "Auto-verification failed.", verdict: "error", confidence: "", circuit_type: "", test_plan: null, findings: [], iterations: [], suggested_fix: "" }]); return; }
       setVerifyHistory((h) => [...h, { role: "auto_agent", text: data.summary, verdict: data.verdict, confidence: data.confidence, circuit_type: data.circuit_type, circuit_description: data.circuit_description, test_plan: data.test_plan, findings: data.findings || [], root_cause: data.root_cause || "", suggested_fix: data.suggested_fix || "", coverage_assessment: data.coverage_assessment || "", iterations: data.iterations || [] }]);
     } catch (err) { setVerifyHistory((h) => [...h, { role: "auto_agent", text: `Connection error: ${err.message}`, verdict: "error", confidence: "", circuit_type: "", test_plan: null, findings: [], iterations: [], suggested_fix: "" }]); }
@@ -879,7 +964,7 @@ export default function App() {
         <div style={{ width: "64px", height: "64px", borderRadius: "16px", background: "#0f1320", border: "1px solid #1a2030", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "28px", marginBottom: "28px" }}>⌨</div>
         <h1 style={{ fontSize: "24px", fontWeight: "700", color: "#e2e8f0", letterSpacing: "-0.5px", marginBottom: "12px", lineHeight: 1.2 }}>RTL Copilot requires<br />a larger screen</h1>
         <p style={{ fontSize: "15px", color: "#475569", lineHeight: "1.65", maxWidth: "300px", marginBottom: "32px" }}>Circuit design, waveform simulation, and Verilog editing require a laptop or desktop display.</p>
-        <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "14px 20px", background: "#0f1320", border: "1px solid #1a2030", borderRadius: "10px", fontSize: "13px", color: "#334155", fontFamily: "'JetBrains Mono', monospace" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "14px 20px", background: "#0f1320", border: "1px solid #1a2030", borderRadius: "10px", fontSize: "13px", color: "#334155", fontFamily: "'Ioskeley Mono', monospace" }}>
           <span style={{ color: "#2563eb" }}>min_width</span>
           <span style={{ color: "#475569" }}>=</span>
           <span style={{ color: "#34a870" }}>1024px</span>
@@ -959,7 +1044,8 @@ export default function App() {
 
       <EditorWorkbench offline={OFFLINE_MODE}
         controls={{modalOpen: isAuthOpen || showOnboarding || isCustomBlockOpen || isByokOpen || isFeedbackOpen, setHasEntered, setCurrentPage, user, isAiOpen, setIsAiOpen, byokKey, setIsByokOpen,
-        runDRC, triggerClockTick, rtlReady, tbReady, nodes, simulating, generateVerilog, generateTB, runSimulation,
+        runDRC, triggerClockTick, rtlReady, tbReady, rtlStatus, tbStatus, simStatus, exportReady, exportReason, simBlocked, simBlockedReason,
+        undo: graph.undo, redo: graph.redo, canUndo: graph.canUndo, canRedo: graph.canRedo, nodes, simulating, generateVerilog, generateTB, runSimulation,
         setShowBottomPanel, setActiveTab, verilogFiles, testbenchCode, projectName, setProjectName, saveProject, isSaving, isDirty,
         showBottomPanel, fetchProjects, setIsAuthOpen, projects, projectsLoading, currentProjectId, loadProject, deleteProject, handleSignOut,
         resetCanvas: _resetCanvas, edgeCount: edges.length, setActiveRtlFile}}
@@ -1050,9 +1136,10 @@ export default function App() {
        
         byokKey={byokKey}
         _authHeaders={_authHeaders}
-        setVerilogFiles={setVerilogFiles}
+        onRtlAccepted={acceptAiRtl}
+        onRtlCleared={artifacts.clearRtl}
+        taskGate={{ begin: artifacts.beginProjectScoped, isLatest: artifacts.isProjectLatest }}
         setActiveRtlFile={setActiveRtlFile}
-        setRtlReady={setRtlReady}
         setCanonicalIR={setCanonicalIR}
       />)}
       />

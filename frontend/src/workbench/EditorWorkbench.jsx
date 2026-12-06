@@ -111,12 +111,13 @@ export default function EditorWorkbench({
     expandRight();
   };
   const exportFiles = async () => {
-    if (!c.rtlReady) return;
+    const files = Object.entries(c.verilogFiles);
+    if (!c.exportReady || files.length === 0) return;
     const zip = new JSZip();
-    Object.entries(c.verilogFiles).forEach(([name, code]) =>
-      zip.file(name, code),
-    );
-    if (c.testbenchCode) zip.file("top_tb.v", c.testbenchCode);
+    files.forEach(([name, code]) => zip.file(name, code));
+    // Only ship a testbench that matches this RTL and stimulus.
+    if (c.testbenchCode && c.tbStatus === "current")
+      zip.file("top_tb.v", c.testbenchCode);
     saveAs(await zip.generateAsync({ type: "blob" }), "rtl_design.zip");
   };
   const commands = createCommands({
@@ -147,6 +148,8 @@ export default function EditorWorkbench({
       theme: () => setTheme(theme === "light" ? "dark" : "light"),
       clock: c.triggerClockTick,
       export: exportFiles,
+      undo: c.undo,
+      redo: c.redo,
     },
     capabilities: {
       canSave: !!c.user,
@@ -155,6 +158,12 @@ export default function EditorWorkbench({
       rtlReady: c.rtlReady,
       tbReady: c.tbReady,
       simulating: c.simulating,
+      simBlocked: c.simBlocked,
+      simBlockedReason: c.simBlockedReason,
+      exportReady: c.exportReady,
+      exportReason: c.exportReason,
+      canUndo: c.canUndo,
+      canRedo: c.canRedo,
     },
   });
   const commandRef = useRef(commands);
@@ -327,7 +336,8 @@ export default function EditorWorkbench({
         <button
           className="wb-button wb-primary"
           style={{ width: "100%" }}
-          disabled={!c.tbReady || c.simulating}
+          disabled={!c.tbReady || c.simulating || c.simBlocked}
+          title={c.tbReady && c.simBlocked ? c.simBlockedReason : undefined}
           onClick={() => run("simulate")}
         >
           {c.simulating ? "Running simulation…" : "Run simulation"}
@@ -529,8 +539,9 @@ export default function EditorWorkbench({
             isSaving={c.isSaving}
             nodeCount={c.nodes.length}
             edgeCount={c.edgeCount}
-            rtlReady={c.rtlReady}
-            tbReady={c.tbReady}
+            rtlStatus={c.rtlStatus}
+            tbStatus={c.tbStatus}
+            simStatus={c.simStatus}
           />
         }
       />

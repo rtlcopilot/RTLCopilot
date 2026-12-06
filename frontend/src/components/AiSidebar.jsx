@@ -12,7 +12,7 @@ const AiSidebar = ({
   hydrateNode, setNodes, setEdges,
   byokKey,
   _authHeaders,
-  setVerilogFiles, setActiveRtlFile, setRtlReady, setCanonicalIR,
+  onRtlAccepted, onRtlCleared, taskGate, setActiveRtlFile, setCanonicalIR,
 }) => {
 
   const hasDesign = nodes.length > 0;
@@ -27,8 +27,7 @@ const AiSidebar = ({
     setEdges([]);
     setChatHistory([]);
     setCanonicalIR(null);
-    setVerilogFiles({});
-    setRtlReady(false);
+    onRtlCleared();
   };
 
   const handleSend = async () => {
@@ -41,6 +40,7 @@ const AiSidebar = ({
     const currentPrompt = pendingReq
       ? `${pendingReq}\n\nAnswers to your questions:\n${promptValue}`
       : promptValue;
+    const ticket = taskGate.begin("ai");
     setAiLoading(true);
     setChatHistory((p) => [...p, { role: "user", text: promptValue }]);
     setPromptValue("");
@@ -56,6 +56,7 @@ const AiSidebar = ({
           }),
         });
         const d = await res.json();
+        if (!taskGate.isLatest(ticket)) return;
         setChatHistory((p) => [...p, { role: "assistant", text: d.reply || d.explanation || "I couldn't answer that." }]);
       } else {
         const endpoint = hasDesign ? "ai_assist_followup" : "ai_assist";
@@ -66,6 +67,8 @@ const AiSidebar = ({
           body: JSON.stringify(body),
         });
         const d = await res.json();
+        // A project switch or newer request supersedes this answer: never apply it.
+        if (!taskGate.isLatest(ticket)) return;
 
         if (hasDesign && d.add_nodes !== undefined) {
           const removeIds    = new Set(d.remove_node_ids || []);
@@ -99,12 +102,10 @@ const AiSidebar = ({
             // Draft: the blocks are worth showing so the user can see and fix
             // the structure, but the Verilog does not compile — so RTL export
             // stays disabled. Broken output must never look finished.
-            setVerilogFiles({});
-            setRtlReady(false);
+            onRtlCleared();
           } else if (d.verilog_files && Object.keys(d.verilog_files).length > 0) {
-            setVerilogFiles(d.verilog_files);
+            onRtlAccepted(d.verilog_files, d.nodes, d.edges);
             setActiveRtlFile("top.v");
-            setRtlReady(true);
           }
           if (d.compile_ir) {
             setCanonicalIR(d.compile_ir);
@@ -129,6 +130,7 @@ const AiSidebar = ({
       }
     } catch (e) {
       console.error(e);
+      if (!taskGate.isLatest(ticket)) return;
       setChatHistory((p) => [...p, { role: "assistant", text: "Connection to AI backend failed." }]);
     }
     setAiLoading(false);

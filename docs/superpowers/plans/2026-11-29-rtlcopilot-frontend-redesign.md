@@ -20,7 +20,7 @@
 - “API keys and account credentials” are “Excluded from the project payload.”
 - “A completed tool process and a passed quality check are not the same state.”
 - “Do not expose ‘Cancel stage’ unless backend process cancellation is implemented and verified.”
-- Theme: Graphite Light on a fresh install; remembered choice thereafter. Body text 13 px; code 13 px/1.5 line height; Inter and JetBrains Mono bundled locally with license notices.
+- Theme: Graphite Light on a fresh install; remembered choice thereafter. Body text 13 px; code 13 px/1.5 line height; Inter and Ioskeley Mono bundled locally with license notices. Ioskeley Mono replaces the original JetBrains Mono choice; see the spec’s typography section for family, weights, ligature policy, and OFL requirements.
 - Final shell: 44 px application bar, 38 px action strip, 34 px document tabs, 26 px status strip; side docks initially 248/304 px, collapsed rail 32 px; visible splitter 1 px with 8 px hit target.
 - Use existing width resolution and IR semantics. No parallel frontend width table; no HDL-to-graph synchronization, new PDK, sign-off claim, persistent undo, or speculative backend changes.
 - Preserve `design.md`, the architecture review, existing output artifacts, environment files, and unrelated changes. Stage only the files owned by each task.
@@ -53,8 +53,8 @@ At the end of every stage, run its focused checks plus `npm run build`, launch t
 
 | Stage | Deliverable | Tasks | Approval |
 | --- | --- | --- | --- |
-| 1 | Theme and functioning workbench shell | 1–2 | Implemented; awaiting manual review |
-| 2 | Reliable graph edits, history, and artifact freshness | 3–4 | Pending |
+| 1 | Theme and functioning workbench shell | 1–2 | Implemented; user asked to continue to Stage 2 on 2026-12-06 |
+| 2 | Reliable graph edits, history, and artifact freshness | 3–4 | Implemented (uncommitted); awaiting manual review |
 | 3 | Block library, contextual inspector, and project documents | 5–6 | Pending |
 | 4 | Saved verification setup and full simulation workspace | 7–8 | Pending |
 | 5 | Reviewable Copilot changes | 9 | Pending |
@@ -67,6 +67,8 @@ Stage 1 intentionally retains existing workflow controls inside the new shell un
 ---
 
 ## Stage 1 — Theme and shell
+
+Typography follow-up (29 November 2026): Stage 1 originally shipped with JetBrains Mono. The user has since selected Ioskeley Mono; the design and plan now reflect that choice. The runtime font migration now bundles Standard Normal-width Regular/Medium/Bold WOFF2 assets and the upstream OFL notice, replacing JetBrains Mono in CSS, shared tokens, and waveform cursor text. Frontend tests and production build are checked for this follow-up; manual visual review remains part of the Stage 1 checkpoint.
 
 ### Task 1: Shared theme and durable UI preferences
 
@@ -102,11 +104,11 @@ Stage 1 intentionally retains existing workflow controls inside the new shell un
 
 **Interfaces:** `serializeGraph({nodes,edges,params}) -> GraphSnapshot`; `createGraphState(snapshot) -> {present,past,future,revision}`; `reduceGraph(state,{type:'commit',snapshot}|{type:'undo'}|{type:'redo'}|{type:'replace',snapshot}) -> state`. `GraphSnapshot` contains only serializable node/edge data and parameters, excluding React callbacks, selection, dimensions, and diagnostic styling. `useGraphController` exposes `{snapshot,revision,commitGraph,undo,redo,replaceProjectGraph}` and rehydrates node callbacks at the view boundary. History is capped at 100 transactions and reset on project load/new project.
 
-- [ ] Write tests: adding/deleting/connecting/renaming updates the snapshot once; moving a group commits once at drag end; undo/redo preserves IDs and edge conditions/priorities; a new edit clears redo; selection/measurement changes do not enter history; history remains bounded. Test dragging positions separately from structural source fingerprinting.
-- [ ] Run `node --test frontend/test/graph-state.test.mjs` and confirm failure, then implement immutable snapshots and the controller.
-- [ ] Route every mutation through the controller: node/edge add/delete, connect, edge double-click/FSM edits, parameter edits, callbacks created by `hydrateNode`, reset/load, custom-block insertion, and current AI mutation paths. Do not use global undo keystrokes inside text controls. Clear derived canonical IR on semantic graph changes, preserving existing custom-block generation behavior.
-- [ ] Verify graph tests plus existing port-contract tests (`npm run test:backend`) and frontend build; use real canvas interactions for drag grouping, rename, delete, undo/redo, FSM transitions, and custom ports.
-- [ ] Commit as `refactor: centralize graph transactions and undo`.
+- [x] Write tests: adding/deleting/connecting/renaming updates the snapshot once; moving a group commits once at drag end; undo/redo preserves IDs and edge conditions/priorities; a new edit clears redo; selection/measurement changes do not enter history; history remains bounded. Test dragging positions separately from structural source fingerprinting.
+- [x] Run `node --test frontend/test/graph-state.test.mjs` and confirm failure, then implement immutable snapshots and the controller.
+- [x] Route every mutation through the controller: node/edge add/delete, connect, edge double-click/FSM edits, parameter edits, callbacks created by `hydrateNode`, reset/load, custom-block insertion, and current AI mutation paths. Do not use global undo keystrokes inside text controls. Clear derived canonical IR on semantic graph changes, preserving existing custom-block generation behavior.
+- [x] Verify graph tests plus existing port-contract tests (`npm run test:backend`) and frontend build; use real canvas interactions for drag grouping, rename, delete, undo/redo, FSM transitions, and custom ports.
+- [ ] Commit as `refactor: centralize graph transactions and undo`. (Pending: not committed; Tasks 3–4 are in one uncommitted working tree.)
 
 ### Task 4: Stamp artifacts and guard asynchronous results
 
@@ -114,12 +116,12 @@ Stage 1 intentionally retains existing workflow controls inside the new shell un
 
 **Interfaces:** `sourceFingerprint(snapshot) -> string` is a stable canonical serialization of emitted semantics, excluding positions/selection/callbacks; no hash-library dependency. `artifactStatus(artifact,{sourceFingerprint,stimulusFingerprint}) -> 'missing'|'current'|'stale'|'source-unverified'`. `createTaskRegistry() -> {begin(projectSession,kind,inputs),isLatest(ticket,currentContext),invalidateProject()}`. Tickets capture a monotonically increasing request ID, project-session identity, graph revision, and relevant input fingerprints. Undo may restore a fingerprint but does not restore a superseded ticket's authority.
 
-- [ ] Write tests asserting semantic edits stale RTL/TB/simulation, stimulus-only edits stale TB/simulation but not RTL, view/theme/position changes keep source artifacts current, and stale artifacts remain inspectable. Test request A resolving after request B, project change during generation, and edit→undo while a request is pending; none may publish an obsolete result as current.
-- [ ] Run both focused test files; confirm failure, then implement the metadata and request registry. Derive readiness from current artifacts; do not maintain independent booleans that can contradict them.
-- [ ] Integrate RTL, TB, simulation, verification, and existing AI response acceptance with task tickets. Check HTTP status and payload structure before marking success. Retain prior content on failed requests with previous/stale labels; never lose compile-failed draft behavior. Keep graph-only checks and simulation-based checks stamped by their actual inputs.
-- [ ] Update status/actions/exports to show Missing/Current/Stale accurately. Normal export requires current valid output; historical export must explicitly select and label the captured version. Never emit an empty ZIP. A UI abort is not process cancellation.
-- [ ] Run frontend tests/build and browser failure-path checks using delayed fixture responses and an unavailable backend. Save/load remains backward compatible with the original payload until Stage 4; label generated results as session-only.
-- [ ] Commit as `feat: track artifact freshness and request provenance`; produce Stage 2 review evidence; pause.
+- [x] Write tests asserting semantic edits stale RTL/TB/simulation, stimulus-only edits stale TB/simulation but not RTL, view/theme/position changes keep source artifacts current, and stale artifacts remain inspectable. Test request A resolving after request B, project change during generation, and edit→undo while a request is pending; none may publish an obsolete result as current.
+- [x] Run both focused test files; confirm failure, then implement the metadata and request registry. Derive readiness from current artifacts; do not maintain independent booleans that can contradict them.
+- [x] Integrate RTL, TB, simulation, verification, and existing AI response acceptance with task tickets. Check HTTP status and payload structure before marking success. Retain prior content on failed requests with previous/stale labels; never lose compile-failed draft behavior. Keep graph-only checks and simulation-based checks stamped by their actual inputs.
+- [x] Update status/actions/exports to show Missing/Current/Stale accurately. Normal export requires current valid output; historical export must explicitly select and label the captured version. Never emit an empty ZIP. A UI abort is not process cancellation.
+- [x] Run frontend tests/build and browser failure-path checks using delayed fixture responses and an unavailable backend. Save/load remains backward compatible with the original payload until Stage 4; label generated results as session-only.
+- [ ] Commit as `feat: track artifact freshness and request provenance`. Stage 2 evidence: [verification](../../../output/frontend-redesign/stage-2/verification.md). Paused for review.
 
 ## Stage 3 — Canvas and documents
 

@@ -57,3 +57,16 @@ test("global shortcuts never fire behind an open modal", async () => {
   }
   assert.equal(shouldHandleShortcut({ key: "s" }, false), false);
 });
+test("export needs current output; undo/redo follow history capability", async () => {
+  let exported = 0;
+  const base = { handlers: { export: () => exported++, undo() {}, redo() {} } };
+  let cmds = createCommands({ ...base, capabilities: { exportReady: false, exportReason: "RTL is out of date." } });
+  const r = await executeCommand(cmds, "export");
+  assert.equal(r.executed, false);
+  assert.match(r.reason, /out of date/);
+  assert.equal(exported, 0);
+  cmds = createCommands({ ...base, capabilities: { exportReady: true, canUndo: true } });
+  assert.equal((await executeCommand(cmds, "export")).executed, true);
+  assert.equal((await executeCommand(cmds, "undo")).executed, true);
+  assert.equal((await executeCommand(cmds, "redo")).executed, false);
+});

@@ -10,6 +10,8 @@ import {
   Sparkles,
   PanelBottom,
   StepForward,
+  Undo2,
+  Redo2,
 } from "lucide-react";
 export default function WorkspaceActions({
   workspace,
@@ -61,6 +63,24 @@ export default function WorkspaceActions({
         ))}
       </div>
       <div className="wb-context-actions">
+        <button
+          className="wb-button wb-icon wb-secondary-action"
+          aria-label="Undo"
+          title={commands.find((c) => c.id === "undo")?.enabled ? "Undo (Ctrl+Z)" : "Nothing to undo."}
+          disabled={!commands.find((c) => c.id === "undo")?.enabled}
+          onClick={() => onCommand("undo")}
+        >
+          <Undo2 />
+        </button>
+        <button
+          className="wb-button wb-icon wb-secondary-action"
+          aria-label="Redo"
+          title={commands.find((c) => c.id === "redo")?.enabled ? "Redo (Ctrl+Shift+Z)" : "Nothing to redo."}
+          disabled={!commands.find((c) => c.id === "redo")?.enabled}
+          onClick={() => onCommand("redo")}
+        >
+          <Redo2 />
+        </button>
         {button("copilot", Sparkles)}
         {workspace === "design" ? (
           <>
