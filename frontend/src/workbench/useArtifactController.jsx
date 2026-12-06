@@ -10,6 +10,7 @@ export default function useArtifactController({ sourceFp, stimulusFp, revision }
   const [simulation, setSimulation] = useState(null);
   const registry = useRef(createTaskRegistry()).current;
   const sessionRef = useRef(1);
+  const [projectSession, setProjectSession] = useState(1);
 
   const live = useRef({});
   live.current = { sourceFp, stimulusFp, revision };
@@ -38,12 +39,13 @@ export default function useArtifactController({ sourceFp, stimulusFp, revision }
 
   const newProjectSession = useCallback(() => {
     sessionRef.current += 1;
+    setProjectSession(sessionRef.current);
     registry.invalidateProject();
     setRtl(null); setTestbench(null); setSimulation(null);
   }, [registry]);
 
   return {
-    rtl, testbench, simulation, status,
+    rtl, testbench, simulation, status, projectSession,
     setRtl: (content, stamp) => setRtl(stampArtifact("rtl", content, stamp)),
     setTestbench: (content, stamp) => setTestbench(stampArtifact("testbench", content, stamp)),
     setSimulation: (content, stamp) => setSimulation(stampArtifact("simulation", content, stamp)),
