@@ -1,3 +1,4 @@
+import SimulationConsole from "../workbench/SimulationConsole";
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { T } from "../constants";
 import { useWorkbenchTheme } from "../workbench/ThemeProvider";
@@ -368,12 +369,7 @@ const WaveformViewer = ({ data, waveformHeight, setWaveformHeight, onClose }) =>
         </div>
       </div>
 
-      {/* Console strip */}
-      {data.console_output && (
-        <div style={{ height: "60px", flexShrink: 0, background: T.bg0, borderTop: `1px solid ${T.border0}`, padding: "6px 14px", overflowY: "auto" }}>
-          <pre style={{ margin: 0, fontFamily: T.fontMono, fontSize: "10px", color: T.textSecondary, lineHeight: "1.5" }}>{data.console_output}</pre>
-        </div>
-      )}
+      <SimulationConsole text={data.console_output} />
     </div>
   );
 };

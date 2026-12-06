@@ -26,7 +26,7 @@ export default function WorkspaceActions({
         key={id}
         className={`wb-button ${primary ? "wb-primary" : "wb-secondary-action"}`}
         disabled={!c?.enabled}
-        title={c?.enabled ? c.label : c?.disabledReason}
+        title={c?.enabled ? `${c.label}${c.shortcut ? ` (${c.shortcut})` : ""}` : c?.disabledReason}
         onClick={() => onCommand(id)}
       >
         <Icon />

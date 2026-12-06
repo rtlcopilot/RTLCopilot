@@ -146,7 +146,7 @@ const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onC
                 background: "transparent",
                 border: "none",
                 cursor: "pointer",
-                color: MY_BLOCKS_COLOR,
+                color: T.textSecondary,
                 fontSize: "11px",
                 fontWeight: "800",
                 letterSpacing: "1px",
@@ -234,6 +234,8 @@ const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onC
                       }}
                     >
                       <button
+                        draggable
+                        onDragStart={(e) => { setSelected(customItem); e.dataTransfer.setData("application/x-rtl-block", customItem.label || "block"); e.dataTransfer.effectAllowed = "copy"; }}
                         onClick={() => setSelected(customItem)}
                         onDoubleClick={() => { setSelected(customItem); onAdd(); }}
                         title={block.description || block.name}
@@ -307,7 +309,7 @@ const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onC
                   background: "transparent",
                   border: "none",
                   cursor: "pointer",
-                  color: cat.color,
+                  color: T.textSecondary,
                   fontSize: "11px",
                   fontWeight: "800",
                   letterSpacing: "1px",
@@ -339,6 +341,8 @@ const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onC
                     return (
                       <button
                         key={item.label}
+                        draggable
+                        onDragStart={(e) => { setSelected(item); e.dataTransfer.setData("application/x-rtl-block", item.label); e.dataTransfer.effectAllowed = "copy"; }}
                         onClick={() => setSelected(item)}
                         onDoubleClick={() => { setSelected(item); onAdd(); }}
                         title="Click to select · Double-click to add"

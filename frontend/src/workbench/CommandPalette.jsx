@@ -89,6 +89,7 @@ export default function CommandPalette({ commands, onSelect, onClose }) {
             >
               <span>{c.label}</span>
               {!c.enabled && <small>{c.disabledReason}</small>}
+              {c.shortcut && <kbd className="wb-kbd">{c.shortcut}</kbd>}
             </button>
           ))}
           {!filtered.length && (

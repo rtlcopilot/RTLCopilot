@@ -9,6 +9,7 @@ import {
   FolderOpen,
   KeyRound,
   BookOpen,
+  MessageSquare,
   LogOut,
   Trash2,
   Plus,
@@ -160,6 +161,7 @@ export default function ApplicationBar({
                 ["key", KeyRound, "AI provider"],
                 ["export", Download, "Export generated files"],
                 ["docs", BookOpen, "Documentation"],
+                ["feedback", MessageSquare, "Send feedback"],
               ].map(([id, Icon, label]) => (
                 <button
                   key={id}

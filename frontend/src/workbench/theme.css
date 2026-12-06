@@ -954,6 +954,13 @@ button {
   border: none !important;
   box-shadow: none !important;
 }
+.react-flow__node-input,
+.react-flow__node-output {
+  /* ReactFlow's built-in node types pad and size these; our blocks size themselves to the grid. */
+  padding: 0 !important;
+  width: auto !important;
+  border-radius: 0 !important;
+}
 .react-flow__node.selected > div {
   outline: 2px solid var(--selection) !important;
   outline-offset: 3px;
@@ -1145,3 +1152,42 @@ button {
 .wb-param-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
 .wb-param-row input { height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--ink); font: 13px "Ioskeley Mono", monospace; }
 .wb-evidence-row { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; }
+.wb-canvas-tools .wb-button[aria-pressed="true"] { border-color: var(--selection); color: var(--selection); }
+
+.wb-kbd { margin-left: auto; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; font: 10px "Ioskeley Mono", monospace; color: var(--muted); }
+
+/* Simulation console */
+.wb-console { display: flex; flex-direction: column; position: relative; flex-shrink: 0; border-top: 1px solid var(--line); background: var(--panel); min-height: 0; }
+.wb-console-grip { position: absolute; top: -4px; left: 0; right: 0; height: 8px; cursor: ns-resize; z-index: 2; }
+.wb-console-bar { display: flex; align-items: center; gap: 8px; padding: 4px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.wb-console-spacer { flex: 1; }
+.wb-console-counts { display: inline-flex; gap: 10px; font-size: 11px; color: var(--muted); }
+.wb-console-counts [data-sev="error"] { color: var(--error); }
+.wb-console-counts [data-sev="warn"] { color: #9a6700; }
+.wb-console-filters { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.wb-console-filters button { padding: 2px 9px; border: 0; background: none; color: var(--muted); font-size: 11px; cursor: pointer; }
+.wb-console-filters button[aria-pressed="true"] { background: var(--selection); color: #fff; }
+.wb-console-bar input { height: 26px; width: 120px; padding: 0 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); color: var(--ink); font: 12px Inter, system-ui, sans-serif; }
+.wb-console-note { font-size: 11px; color: var(--muted); }
+.wb-console-body { flex: 1; min-height: 0; overflow: auto; padding: 6px 0; font: 12px/1.55 "Ioskeley Mono", monospace; }
+.wb-console-line { display: flex; gap: 12px; padding: 0 12px; border-left: 3px solid transparent; }
+.wb-console-line:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.wb-console-line[data-sev="error"] { border-left-color: var(--error); color: var(--error); background: color-mix(in srgb, var(--error) 8%, transparent); }
+.wb-console-line[data-sev="warn"] { border-left-color: #c58a00; color: #9a6700; }
+.wb-console-line[data-sev="pass"] { border-left-color: var(--selection); color: var(--selection); }
+.wb-console-line[data-sev="section"] { color: var(--ink); font-weight: 700; margin-top: 4px; }
+.wb-console-time { flex: none; width: 64px; text-align: right; color: var(--muted); }
+.wb-console-text { white-space: pre; }
+.wb-console-body[data-wrap] .wb-console-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.wb-console-empty { margin: 0; padding: 12px; color: var(--muted); font-family: Inter, system-ui, sans-serif; }
+
+/* Pins sit on grid rows (60px below the block top) so aligned blocks join with straight wires.
+   Handles inside a positioned pin row, or that set their own `top`, are unaffected. */
+.rtl-component > .react-flow__handle-left,
+.rtl-component > .react-flow__handle-right { top: 60px; }
+
+/* Physical Design lives inside the shell, between the action bar and status bar. */
+.wb-pd { flex: 1; min-height: 0; display: flex; overflow: hidden; background: var(--app); }
+.wb-pd[hidden], .wb-body[hidden] { display: none; }
+.wb-pd-loading { padding: 24px; color: var(--muted); }
+.wb-pd > div { flex: 1; min-width: 0; height: 100%; }
