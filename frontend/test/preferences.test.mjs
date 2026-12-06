@@ -12,7 +12,7 @@ test("fresh installs use Light and the design dock dimensions", () => {
     rightWidth: 304,
     bottomHeight: 192,
     leftCollapsed: false,
-    rightCollapsed: false,
+    rightCollapsed: false, snapToGrid: true, showGrid: false,
   });
 });
 test("invalid or unavailable preferences recover without blocking the app", () => {

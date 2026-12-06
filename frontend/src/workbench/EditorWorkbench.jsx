@@ -11,9 +11,12 @@ import {
   Plus,
   Minus,
   Sparkles,
+  Grid3x3,
+  Magnet,
 } from "lucide-react";
 import JSZip from "jszip";
 import { saveAs } from "file-saver";
+import PDWorkspace from "./PDWorkspace";
 import WorkbenchShell from "./WorkbenchShell";
 import ApplicationBar from "./ApplicationBar";
 import WorkspaceActions from "./WorkspaceActions";
@@ -27,6 +30,7 @@ import {
   shouldHandleShortcut,
 } from "./commands.mjs";
 import { resolveDockVisibility } from "./layout.mjs";
+import { resolveShortcut } from "./shortcuts.mjs";
 export default function EditorWorkbench({
   controls: c,
   palette,
@@ -37,6 +41,10 @@ export default function EditorWorkbench({
   copilot,
   inspector,
   renderDocument,
+  snapToGrid,
+  onToggleSnap,
+  showGrid,
+  onToggleGrid,
   selectionCount = 0,
   offline,
   onFit,
@@ -101,6 +109,9 @@ export default function EditorWorkbench({
     setActiveDock(null);
   }, [viewport]);
   useEffect(() => {
+    if (c.physicalRequest) setWorkspace("physical");
+  }, [c.physicalRequest]);
+  useEffect(() => {
     setRightTab(c.isAiOpen ? "copilot" : "overview");
     if (c.isAiOpen) expandRight();
   }, [c.isAiOpen]);
@@ -153,7 +164,8 @@ export default function EditorWorkbench({
       },
       home: () => c.setHasEntered(false),
       docs: () => c.setCurrentPage("docs"),
-      physical: () => c.setCurrentPage("pd"),
+      feedback: c.openFeedback,
+      physical: () => setWorkspace("physical"),
       console: () => c.setShowBottomPanel((v) => !v),
       fit: onFit,
       theme: () => setTheme(theme === "light" ? "dark" : "light"),
@@ -202,6 +214,11 @@ export default function EditorWorkbench({
         e.preventDefault();
         run(e.key.toLowerCase() === "k" ? "search" : "save");
       }
+      const action = resolveShortcut(e, { modalOpen: c.modalOpen || !!document.querySelector(".wb-pd:not([hidden])") });
+      if (action && ["rtl", "simulate", "check"].includes(action.id)) {
+        e.preventDefault();
+        run(action.id);
+      }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -215,10 +232,6 @@ export default function EditorWorkbench({
     c.resetCanvas();
   };
   const onWorkspace = (id) => {
-    if (id === "physical") {
-      run("physical");
-      return;
-    }
     setWorkspace(id);
     if (id === "verify") openPanel("stimulus");
   };
@@ -373,6 +386,8 @@ export default function EditorWorkbench({
   return (
     <>
       <WorkbenchShell
+        physicalActive={workspace === "physical"}
+        physical={<PDWorkspace active={workspace === "physical"} verilogFiles={c.verilogFiles} onExit={() => setWorkspace("design")} />}
         applicationBar={
           <ApplicationBar
             {...c}
@@ -452,6 +467,26 @@ export default function EditorWorkbench({
               <div className="wb-document-canvas" hidden={c.docState.activeId !== "canvas"}>
                 {canvas}
                 <div className="wb-canvas-tools">
+                  <button
+                    className="wb-button"
+                    aria-pressed={showGrid}
+                    aria-label="Show grid lines"
+                    title={showGrid ? "Grid lines: on" : "Grid lines: off"}
+                    onClick={onToggleGrid}
+                  >
+                    <Grid3x3 size={14} />
+                    Grid
+                  </button>
+                  <button
+                    className="wb-button"
+                    aria-pressed={snapToGrid}
+                    aria-label="Snap to grid"
+                    title={snapToGrid ? "Snap to grid: on" : "Snap to grid: off"}
+                    onClick={onToggleSnap}
+                  >
+                    <Magnet size={14} />
+                    Snap
+                  </button>
                   <button
                     className="wb-button"
                     aria-label="Fit circuit to view"

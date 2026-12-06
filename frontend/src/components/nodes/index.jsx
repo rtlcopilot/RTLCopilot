@@ -1,6 +1,7 @@
 import React from "react";
 import { CustomBlockNode } from "./CustomBlockNode.jsx";
 import { Handle, Position } from "reactflow";
+import { X } from "lucide-react";
 import { T, nodeBox, mathBox, stateCircle, deleteBtnStyle } from "../../constants";
 import EditableLabel from "../shared/EditableLabel";
 import NodeWrapper from "../shared/NodeWrapper";
@@ -377,21 +378,21 @@ export const MuxNode = ({ id, data }) => {
         <input type="text" value={data.muxSize ?? "2"} onChange={(e) => data.setMuxSize?.(e.target.value)}
           style={{ width: "40px", textAlign: "center", background: T.bg2, border: `1px solid ${T.border2}`, color: T.blue, borderRadius: T.r4 }} />
       </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "10px" }}>
+      <div style={{ display: "flex", flexDirection: "column" }}>
         {Array.from({ length: numInputs }).map((_, i) => (
-          <div key={i} style={{ display: "flex", alignItems: "center", height: "14px", position: "relative", paddingLeft: "15px" }}>
+          <div key={i} style={{ display: "flex", alignItems: "center", height: "20px", position: "relative", paddingLeft: "15px" }}>
             <Handle type="target" position={Position.Left} id={`in${i}`} style={{ background: "#38bdf8" }} />
             <span style={{ fontSize: "10px", color: T.textSecondary }}>in{i}</span>
           </div>
         ))}
         {Array.from({ length: numSelBits }).map((_, i) => (
-          <div key={`sel${i}`} style={{ display: "flex", alignItems: "center", height: "14px", position: "relative", paddingLeft: "15px", color: "#10b981" }}>
+          <div key={`sel${i}`} style={{ display: "flex", alignItems: "center", height: "20px", position: "relative", paddingLeft: "15px", color: "#10b981" }}>
             <Handle type="target" position={Position.Left} id={`sel${i}`} style={{ background: "#10b981" }} />
             <span style={{ fontSize: "10px", fontWeight: "bold" }}>SEL{i}</span>
           </div>
         ))}
       </div>
-      <Handle type="source" position={Position.Right} id="out" style={{ top: "35px", background: "#10b981" }} />
+      <Handle type="source" position={Position.Right} id="out" style={{ top: 60, background: "#10b981" }} />
     </NodeWrapper>
   );
 };
@@ -512,15 +513,15 @@ export const ConcatenatorNode = ({ id, data }) => {
         <input type="text" value={data.joinerSize ?? "2"} onChange={(e) => data.setJoinerSize?.(e.target.value)}
           style={{ width: "40px", textAlign: "center", background: T.bg2, border: `1px solid ${T.border2}`, color: T.blue, borderRadius: T.r4 }} />
       </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "10px" }}>
+      <div style={{ display: "flex", flexDirection: "column" }}>
         {Array.from({ length: numInputs }).map((_, i) => (
-          <div key={i} style={{ display: "flex", alignItems: "center", height: "14px", position: "relative", paddingLeft: "15px" }}>
+          <div key={i} style={{ display: "flex", alignItems: "center", height: "20px", position: "relative", paddingLeft: "15px" }}>
             <Handle type="target" position={Position.Left} id={`in${i}`} style={{ background: "#38bdf8" }} />
             <span style={{ fontSize: "10px", color: T.textSecondary }}>in{i}</span>
           </div>
         ))}
       </div>
-      <Handle type="source" position={Position.Right} id="out" style={{ top: "35px", background: "#10b981" }} />
+      <Handle type="source" position={Position.Right} id="out" style={{ top: 60, background: "#10b981" }} />
     </NodeWrapper>
   );
 };
@@ -534,9 +535,9 @@ export const CombNode = ({ id, data }) => {
     <NodeWrapper data={data} id={id}>
       <EditableLabel value={data.name} onChange={data.rename} />
       <div style={{ fontWeight: "bold", color: "#555" }}>{data.op?.toUpperCase()}</div>
-      <Handle type="target" position={Position.Left} id="in0" style={{ top: isSingleInput ? 50 : 40 }} />
-      {!isSingleInput && <Handle type="target" position={Position.Left} id="in1" style={{ top: 60 }} />}
-      <Handle type="source" position={Position.Right} id="out" style={{ top: 50 }} />
+      <Handle type="target" position={Position.Left} id="in0" style={{ top: isSingleInput ? 60 : 40 }} />
+      {!isSingleInput && <Handle type="target" position={Position.Left} id="in1" style={{ top: 80 }} />}
+      <Handle type="source" position={Position.Right} id="out" style={{ top: 60 }} />
     </NodeWrapper>
   );
 };
@@ -593,8 +594,8 @@ export const FsmStateNode = ({ id, data }) => {
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", position: "relative" }}>
       <div className="rtl-state-symbol" style={{ ...stateCircle, width: `${CIRCLE}px`, height: `${CIRCLE}px`, position: "relative", cursor: "default", flexShrink: 0 }}>
-        <button style={{ ...deleteBtnStyle, top: "-6px", right: "-6px" }}
-          onClick={(e) => { e.stopPropagation(); if (data.onDelete) data.onDelete(id); }}>×</button>
+        <button aria-label="Delete block" style={{ ...deleteBtnStyle, top: "-6px", right: "-6px" }}
+          onClick={(e) => { e.stopPropagation(); if (data.onDelete) data.onDelete(id); }}><X size={12} strokeWidth={2.5} aria-hidden="true" /></button>
         <div style={{ fontSize: "8px", fontWeight: "700", letterSpacing: "2px", color: T.purple, textTransform: "uppercase", fontFamily: T.fontUI, marginBottom: "2px", opacity: 0.85 }}>STATE</div>
         <div style={{ color: T.textPrimary, fontWeight: "700", fontSize: "13px", fontFamily: T.fontUI, textAlign: "center", lineHeight: 1.2, maxWidth: "86px", wordBreak: "break-word" }}>
           <EditableLabel value={data.name} onChange={data.rename} />

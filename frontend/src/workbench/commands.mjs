@@ -1,3 +1,12 @@
+export const SHORTCUTS = {
+  save: "Ctrl+S",
+  rtl: "Ctrl+Enter",
+  simulate: "Ctrl+Shift+Enter",
+  check: "Ctrl+Shift+C",
+  undo: "Ctrl+Z",
+  redo: "Ctrl+Shift+Z",
+};
+
 export function createCommands({ handlers = {}, capabilities = {} }) {
   const c = capabilities;
   return [
@@ -25,6 +34,7 @@ export function createCommands({ handlers = {}, capabilities = {} }) {
     ["projects", "Open project", true],
     ["home", "Go to start", true],
     ["docs", "Open documentation", true],
+    ["feedback", "Send feedback", true],
     ["physical", "Open physical design", true],
     ["console", "Toggle output panel", true],
     ["fit", "Fit circuit to view", true],
@@ -36,6 +46,7 @@ export function createCommands({ handlers = {}, capabilities = {} }) {
   ].map(([id, label, enabled, reason]) => ({
     id,
     label,
+    shortcut: SHORTCUTS[id],
     enabled: !!enabled && typeof handlers[id] === "function",
     disabledReason: reason || "Command unavailable.",
     run: handlers[id],

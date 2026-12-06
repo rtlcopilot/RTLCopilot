@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import ReactFlow, { Background, useNodesState, useEdgesState, addEdge } from "reactflow";
 import "reactflow/dist/style.css";
-const PDPage = React.lazy(() => import("./PDPage"));
 import { useWorkbenchTheme } from "./workbench/ThemeProvider";
 
 import { T, GLOBAL_CSS } from "./constants";
@@ -12,6 +11,9 @@ import { nextFreeIndex, detectLoops, stripNodeForSave } from "./utils";
 import { serializeGraph, sourceFingerprint } from "./workbench/graphSerialization.mjs";
 import useGraphController from "./workbench/useGraphController";
 import useArtifactController from "./workbench/useArtifactController";
+import { GRID, findFreePosition, snapPoint } from "./workbench/placement.mjs";
+import { copySelection, pasteClipboard } from "./workbench/clipboard.mjs";
+import { resolveShortcut } from "./workbench/shortcuts.mjs";
 import SelectionInspector from "./workbench/SelectionInspector";
 import GeneratedCodeDocument from "./workbench/GeneratedCodeDocument";
 import ProjectSettingsDocument from "./workbench/ProjectSettingsDocument";
@@ -64,6 +66,8 @@ export default function App() {
   }, [_onEdgesChange]);
 
   const [selected, setSelected] = useState(COMPONENTS[0]);
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
 
   const [canonicalIR,    setCanonicalIR]    = useState(null);  
   const [activeRtlFile,  setActiveRtlFile]  = useState("top.v");
@@ -126,19 +130,12 @@ export default function App() {
   const [feedbackBlockers,    setFeedbackBlockers]    = useState([]);
   const [feedbackWouldPay,    setFeedbackWouldPay]    = useState("");
 
-  const feedbackShownRef = useRef(new Set(
-    JSON.parse(localStorage.getItem("rtl_feedback_shown") || "[]")
-  ));
-
-  const triggerFeedback = (trigger) => {
-    if (feedbackShownRef.current.has(trigger)) return;
-    feedbackShownRef.current.add(trigger);
-    localStorage.setItem("rtl_feedback_shown",
-      JSON.stringify([...feedbackShownRef.current]));
-    setFeedbackTrigger(trigger);
+  // Feedback is only ever opened by the user (project menu / command palette).
+  const openFeedback = () => {
+    setFeedbackTrigger("manual");
     setFeedbackRating(0);
     setFeedbackText("");
-    setTimeout(() => setIsFeedbackOpen(true), 1800);
+    setIsFeedbackOpen(true);
   };
 
   const [isDirty,   setIsDirty]   = useState(false);
@@ -164,7 +161,10 @@ export default function App() {
   const [onboardingSubmitting, setOnboardingSubmitting] = useState(false);
 
   const [hasEntered,   setHasEntered]   = useState(false);
-  const [currentPage,  setCurrentPage]  = useState("app");
+  const [currentPage,  setCurrentPageRaw]  = useState("app");
+  const [physicalRequest, setPhysicalRequest] = useState(0);
+  // Physical Design is a workspace inside the shell, not a separate page.
+  const setCurrentPage = (page) => (page === "pd" ? setPhysicalRequest((n) => n + 1) : setCurrentPageRaw(page));
   const [isMobile,     setIsMobile]     = useState(() => window.innerWidth < 1024);
   const [rfInstance,   setRfInstance]   = useState(null);
 
@@ -330,7 +330,6 @@ export default function App() {
         showToast("Project saved!", "success");
         const saveCount = parseInt(localStorage.getItem("rtl_save_count") || "0") + 1;
         localStorage.setItem("rtl_save_count", saveCount);
-        if (saveCount === 3) triggerFeedback("project_saved");
       }
     } catch (e) {
       console.error("saveProject:", e);
@@ -474,18 +473,6 @@ export default function App() {
   const simBlocked = rtlStatus !== "current" || tbStatus !== "current";
   const simBlockedReason = rtlStatus !== "current" ? "RTL is out of date — regenerate it first." : "Testbench is out of date — regenerate it first.";
 
-  useEffect(() => {
-    const key = (e) => {
-      if (isAuthOpen || showOnboarding || isCustomBlockOpen || isByokOpen || isFeedbackOpen) return;
-      if (e.target.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"], [aria-modal="true"]')) return;
-      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-      const k = e.key.toLowerCase();
-      if (k === "z" && !e.shiftKey) { e.preventDefault(); graph.undo(); }
-      else if ((k === "z" && e.shiftKey) || k === "y") { e.preventDefault(); graph.redo(); }
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [graph.undo, graph.redo, isAuthOpen, showOnboarding, isCustomBlockOpen, isByokOpen, isFeedbackOpen]); // eslint-disable-line
 
   const acceptAiRtl = useCallback((files, aiNodes, aiEdges) => {
     const fp = sourceFingerprint(serializeGraph({ nodes: aiNodes, edges: aiEdges, params }));
@@ -512,15 +499,81 @@ export default function App() {
 
   const deleteSelection = useCallback((sel) => {
     const ids = new Set(sel.nodeIds);
+    const edgeIds = new Set(sel.edgeIds || []);
     setCanonicalIR(null);
     setNodes((ns) => ns.filter((n) => !ids.has(n.id)));
-    setEdges((es) => es.filter((e) => !ids.has(e.source) && !ids.has(e.target)));
+    setEdges((es) => es.filter((e) => !ids.has(e.source) && !ids.has(e.target) && !edgeIds.has(e.id)));
+    setIsDirty(true);
   }, [setNodes, setEdges]);
 
   const revealEdge = useCallback((edgeId) => {
     setNodes((ns) => ns.map((n) => n.selected ? { ...n, selected: false } : n));
     setEdges((es) => es.map((e) => ({ ...e, selected: e.id === edgeId })));
   }, [setNodes, setEdges]);
+
+  // ── Canvas shortcuts (copy / paste / duplicate / delete / select all / nudge / undo) ──
+  const clipboardRef = useRef(null);
+  const pasteCountRef = useRef(0);
+
+  const withDeselected = (list) => list.map((x) => (x.selected ? { ...x, selected: false } : x));
+
+  const pasteFrom = useCallback((clip, offsetStep) => {
+    if (!clip || !clip.nodes.length) return;
+    const live = serializeGraph({ nodes, edges, params });
+    const n = offsetStep;
+    const out = pasteClipboard(clip, live, { offset: { x: 40 * n, y: 40 * n } });
+    setCanonicalIR(null);
+    setNodes((ns) => [...withDeselected(ns), ...out.nodes.map((x) => hydrateNode(x))]);
+    setEdges((es) => [...withDeselected(es), ...out.edges.map((e) => ({
+      ...e, type: e.data?.isFsm ? "fsm" : "smoothstep", animated: false,
+      style: { strokeWidth: 1.5, stroke: e.data?.isFsm ? T.purple : `${T.blue}cc` },
+    }))]);
+    setIsDirty(true);
+  }, [nodes, edges, params, hydrateNode, setNodes, setEdges]);
+
+  const runCanvasShortcut = useCallback((action) => {
+    const live = () => serializeGraph({ nodes, edges, params });
+    switch (action.id) {
+      case "undo": graph.undo(); break;
+      case "redo": graph.redo(); break;
+      case "copy":
+        if (selection.nodeIds.length) { clipboardRef.current = copySelection(live(), selection.nodeIds); pasteCountRef.current = 0; showToast(`Copied ${selection.nodeIds.length} block${selection.nodeIds.length > 1 ? "s" : ""}`, "info"); }
+        break;
+      case "paste": pasteFrom(clipboardRef.current, ++pasteCountRef.current); break;
+      case "duplicate":
+        if (selection.nodeIds.length) pasteFrom(copySelection(live(), selection.nodeIds), 1);
+        break;
+      case "delete":
+        if (selection.nodeIds.length || selection.edgeIds.length) deleteSelection(selection);
+        break;
+      case "selectAll":
+        setEdges((es) => withDeselected(es));
+        setNodes((ns) => ns.map((x) => ({ ...x, selected: true })));
+        break;
+      case "nudge":
+        if (selection.nodeIds.length) {
+          const ids = new Set(selection.nodeIds);
+          setNodes((ns) => ns.map((x) => ids.has(x.id) ? { ...x, position: { x: x.position.x + action.dx, y: x.position.y + action.dy } } : x));
+          setIsDirty(true);
+        }
+        break;
+      default: break;
+    }
+  }, [nodes, edges, params, selection, graph, pasteFrom, deleteSelection, setNodes, setEdges]); // eslint-disable-line
+
+  const shortcutRef = useRef(runCanvasShortcut);
+  shortcutRef.current = runCanvasShortcut;
+  const modalOpen = isAuthOpen || showOnboarding || isCustomBlockOpen || isByokOpen || isFeedbackOpen;
+  useEffect(() => {
+    const key = (e) => {
+      const action = resolveShortcut(e, { modalOpen: modalOpen || !!document.querySelector(".wb-pd:not([hidden])"), hasTextSelection: !!window.getSelection?.()?.toString() });
+      if (!action || ["rtl", "simulate", "check"].includes(action.id)) return;
+      e.preventDefault();
+      shortcutRef.current(action);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [modalOpen]);
 
   // ── Documents ─────────────────────────────────────────────────────────────
   const openDoc = useCallback((doc) => setDocState((s) => openDocument(s, doc)), []);
@@ -570,30 +623,39 @@ export default function App() {
 
   // New blocks land at the visible canvas centre (converted from screen to flow
   // coordinates), staggered so repeated adds do not stack exactly.
+  const BLOCK_SIZE = { w: 160, h: 120 };
+  const SNAP_GRID = GRID;
   const nextBlockPosition = () => {
-    const stagger = (nodes.length % 6) * 24;
     const pane = document.querySelector(".react-flow");
     if (rfInstance?.screenToFlowPosition && pane) {
       const r = pane.getBoundingClientRect();
-      const p = rfInstance.screenToFlowPosition({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
-      return { x: p.x - 80 + stagger, y: p.y - 60 + stagger };
+      const tl = rfInstance.screenToFlowPosition({ x: r.left, y: r.top });
+      const br = rfInstance.screenToFlowPosition({ x: r.right, y: r.bottom });
+      const spot = findFreePosition({
+        bounds: { x: tl.x, y: tl.y, width: br.x - tl.x, height: br.y - tl.y },
+        size: BLOCK_SIZE,
+        existing: nodes.map((n) => ({ x: n.position.x, y: n.position.y, w: n.width || BLOCK_SIZE.w, h: n.height || BLOCK_SIZE.h })),
+      });
+      return preferences.snapToGrid ? snapPoint(spot, SNAP_GRID) : spot;
     }
     return { x: (nodes.length % MAX_COLS) * GRID_X + 50, y: Math.floor(nodes.length / MAX_COLS) * GRID_Y + 50 };
   };
 
-  const addNode = () => {
+  // `item` defaults to the library selection; `at` is a flow-space drop point.
+  const addNode = (item = selectedRef.current, at = null) => {
+    if (!item || typeof item.type !== "string") return;
     setCanonicalIR(null);
-    const position = nextBlockPosition();
-    const idx = nextFreeIndex(nodes, selected.type);
-    const id  = `${selected.type}_${idx}`;
+    const position = at ? (preferences.snapToGrid ? snapPoint(at, SNAP_GRID) : at) : nextBlockPosition();
+    const idx = nextFreeIndex(nodes, item.type);
+    const id  = `${item.type}_${idx}`;
     const cordicOps = ["sine_cos", "arctan", "sinh_cosh", "tanh", "exp", "ln", "sqrt"];
-    if (selected.type === "custom_block") {
+    if (item.type === "custom_block") {
       (async () => {
-        let customVerilog = selected.customVerilog || "";
-        if (!customVerilog && selected.customBlockId) {
+        let customVerilog = item.customVerilog || "";
+        if (!customVerilog && item.customBlockId) {
           try {
             const headers = await _authHeaders();
-            const res  = await fetch(`${API_BASE}/custom_blocks/${selected.customBlockId}/full`, { headers });
+            const res  = await fetch(`${API_BASE}/custom_blocks/${item.customBlockId}/full`, { headers });
             const data = await res.json();
             if (data.status === "ok") customVerilog = data.verilog || "";
           } catch (e) { /* fallback to empty */ }
@@ -602,12 +664,12 @@ export default function App() {
           id, type: "custom_block",
           position,
           data: {
-            name: selected.customName || id, label: selected.label,
-            customName:      selected.customName,
-            customPorts:     selected.customPorts     || [],
-            customBlockType: selected.customBlockType || "",
+            name: item.customName || id, label: item.label,
+            customName:      item.customName,
+            customPorts:     item.customPorts     || [],
+            customBlockType: item.customBlockType || "",
             customVerilog,
-            customBlockId:   selected.customBlockId,
+            customBlockId:   item.customBlockId,
             width: "8", isMacro: true,
           },
         })]);
@@ -615,10 +677,21 @@ export default function App() {
       return;
     }
     setNodes((nds) => [...nds, hydrateNode({
-      id, type: selected.type,
+      id, type: item.type,
       position,
-      data: { name: id, label: selected.label, op: selected.op, width: selected.type === "macro_cordic" ? "16" : "8", value: 0, onChangeValue: handleValueChange, iterations: cordicOps.includes(selected.op) ? "16" : undefined, isMacro: !!selected.abstraction },
+      data: { name: id, label: item.label, op: item.op, width: item.type === "macro_cordic" ? "16" : "8", value: 0, onChangeValue: handleValueChange, iterations: cordicOps.includes(item.op) ? "16" : undefined, isMacro: !!item.abstraction },
     })]);
+  };
+
+  const onCanvasDragOver = (e) => {
+    if (e.dataTransfer?.types?.includes("application/x-rtl-block")) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }
+  };
+  const onCanvasDrop = (e) => {
+    if (!e.dataTransfer?.types?.includes("application/x-rtl-block") || !rfInstance?.screenToFlowPosition) return;
+    e.preventDefault();
+    const p = rfInstance.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+    // Centre the block on the pointer.
+    addNode(selectedRef.current, { x: p.x - BLOCK_SIZE.w / 2, y: p.y - BLOCK_SIZE.h / 2 });
   };
 
   const onNodesDelete = useCallback((deleted) => {
@@ -958,7 +1031,7 @@ export default function App() {
       if (!files) { showToast(data?.error || data?.detail?.toString?.() || "RTL generation failed — previous output kept", "error"); return; }
       artifacts.setRtl(files, stamp);
       setActiveRtlFile("top.v"); setShowWaveform(false);
-      showToast("RTL generated", "success"); triggerFeedback("rtl_generated");
+      showToast("RTL generated", "success");
     } catch (err) { showToast("Error generating Verilog", "error"); }
   };
 
@@ -1001,7 +1074,6 @@ export default function App() {
         setShowWaveform(true);
         setWaveformHeight((h) => (h >= 200 ? h : 420));
         showToast("Simulation complete", "success");
-        triggerFeedback("simulation_done");
       }
       else { showToast("Simulation failed — check console", "error"); setShowBottomPanel(true); }
     } catch (error) { showToast("Simulation error: " + error.message, "error"); }
@@ -1100,9 +1172,6 @@ export default function App() {
     );
   }
 
-  if (currentPage === "pd") {
-    return <React.Suspense fallback={<div style={{padding:24}}>Opening physical design…</div>}><PDPage verilogFiles={verilogFiles} onBack={() => setCurrentPage("app")} /></React.Suspense>;
-  }
 
   if (!hasEntered) {
     return <StartScreen hasDesign={nodes.length > 0} offline={OFFLINE_MODE} projects={projects} projectsLoading={projectsLoading}
@@ -1132,15 +1201,17 @@ export default function App() {
       )}
 
       <EditorWorkbench offline={OFFLINE_MODE}
-        controls={{modalOpen: isAuthOpen || showOnboarding || isCustomBlockOpen || isByokOpen || isFeedbackOpen, setHasEntered, setCurrentPage, user, isAiOpen, setIsAiOpen, byokKey, setIsByokOpen,
+        controls={{physicalRequest, modalOpen: isAuthOpen || showOnboarding || isCustomBlockOpen || isByokOpen || isFeedbackOpen, setHasEntered, setCurrentPage, user, isAiOpen, setIsAiOpen, byokKey, setIsByokOpen,
         runDRC, triggerClockTick, rtlReady, tbReady, rtlStatus, tbStatus, simStatus, exportReady, exportReason, simBlocked, simBlockedReason,
-        docState, openDoc, closeDoc, openRtl, openTestbench,
+        openFeedback, docState, openDoc, closeDoc, openRtl, openTestbench,
         undo: graph.undo, redo: graph.redo, canUndo: graph.canUndo, canRedo: graph.canRedo, nodes, simulating, generateVerilog, generateTB, runSimulation,
         setShowBottomPanel, setActiveTab, verilogFiles, testbenchCode, projectName, setProjectName, saveProject, isSaving, isDirty,
         showBottomPanel, fetchProjects, setIsAuthOpen, projects, projectsLoading, currentProjectId, loadProject, deleteProject, handleSignOut,
         resetCanvas: _resetCanvas, edgeCount: edges.length, setActiveRtlFile}}
         onFit={() => rfInstance?.fitView({padding:0.2})}
         onZoom={direction => direction > 0 ? rfInstance?.zoomIn() : rfInstance?.zoomOut()}
+        snapToGrid={preferences.snapToGrid} onToggleSnap={() => updatePreferences({ snapToGrid: !preferences.snapToGrid })}
+        showGrid={preferences.showGrid} onToggleGrid={() => updatePreferences({ showGrid: !preferences.showGrid })}
         selectionCount={selection.nodeIds.length + selection.edgeIds.length}
         renderDocument={renderDocument}
         inspector={(<SelectionInspector selection={selection} snapshot={graph.snapshot} contract={portContractApi}
@@ -1148,7 +1219,7 @@ export default function App() {
         palette={(<ComponentPalette embedded
           selected={selected}
           setSelected={setSelected}
-          onAdd={addNode}
+          onAdd={() => addNode()}
           customBlocks={customBlocks}
           onCreateCustomBlock={() => setIsCustomBlockOpen(true)}
           onDeleteCustomBlock={handleDeleteCustomBlock}
@@ -1158,10 +1229,15 @@ export default function App() {
             onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
             onNodesDelete={onNodesDelete} onEdgesDelete={onEdgesDelete}
             isValidConnection={isValidConnection} onConnect={onConnect} onInit={setRfInstance} fitView
+            snapToGrid={preferences.snapToGrid} snapGrid={[SNAP_GRID, SNAP_GRID]}
+            onDragOver={onCanvasDragOver} onDrop={onCanvasDrop}
+            deleteKeyCode={null} selectionKeyCode="Shift" multiSelectionKeyCode={["Meta", "Control"]}
             onEdgeDoubleClick={onEdgeDoubleClick}
             connectionLineType="smoothstep"
             defaultEdgeOptions={{ type: "smoothstep", animated: false, style: { strokeWidth: 1.5, stroke: `${T.blue}cc` } }}>
-            <Background color={T.border1} gap={24} variant="dots" style={{ opacity: 0.35 }} />
+            {preferences.showGrid
+              ? <Background id="grid-lines" color={T.border1} gap={GRID} variant="lines" lineWidth={1} style={{ opacity: 0.5 }} />
+              : <Background color={T.border1} gap={24} variant="dots" style={{ opacity: 0.35 }} />}
           </ReactFlow>)}
         evidence={(<BottomPanel
         showBottomPanel={showBottomPanel} setShowBottomPanel={setShowBottomPanel}

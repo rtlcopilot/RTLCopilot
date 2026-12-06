@@ -142,13 +142,13 @@ export const deleteBtnStyle = {
   width: "20px",
   height: "20px",
   cursor: "pointer",
-  fontSize: "12px",
+  fontSize: "14px",
   lineHeight: "1",
+  padding: 0,
   zIndex: 999,
   pointerEvents: "all",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
+  display: "grid",
+  placeItems: "center",
 };
 
 export const GLOBAL_CSS = ""; // Shared styles now live in workbench/theme.css.
