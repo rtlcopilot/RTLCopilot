@@ -180,7 +180,7 @@ const WaveformViewer = ({ data, waveformHeight, setWaveformHeight, onClose }) =>
     ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, oc.height); ctx.stroke();
     ctx.setLineDash([]);
     const label = `${cursorTime} ns`;
-    ctx.font = `10px 'JetBrains Mono', monospace`;
+    ctx.font = `10px 'Ioskeley Mono', monospace`;
     const tw = ctx.measureText(label).width;
     const bx = Math.min(x + 4, oc.width - tw - 10);
     ctx.fillStyle = `${T.bg3}f0`;

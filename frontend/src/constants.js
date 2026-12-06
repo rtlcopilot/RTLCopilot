@@ -4,6 +4,7 @@ export const MAX_COLS = 4;
 
 const palettes = {
   light: {
+    categoryIO: '#286482', categoryCombinational: '#665092', categoryRouting: '#356B5B', categorySequential: '#805A25', categoryArithmetic: '#8C4555', categoryMemory: '#45658D', categoryUtility: '#596D32', categoryCustom: '#79578A',
     bg0: "#FDFCFA",
     bg1: "#F6F5F1",
     bg2: "#FBFAF7",
@@ -31,6 +32,7 @@ const palettes = {
     sigReset: "#A8301F",
   },
   dark: {
+    categoryIO: '#9CCFE7', categoryCombinational: '#B8A8E8', categoryRouting: '#8FCBB8', categorySequential: '#E5BF86', categoryArithmetic: '#DD9DAB', categoryMemory: '#9EBBE8', categoryUtility: '#B7C993', categoryCustom: '#C8AAD6',
     bg0: "#141518",
     bg1: "#111214",
     bg2: "#17181B",
@@ -65,7 +67,7 @@ export function setLegacyTheme(theme) {
 // Resolved hex values preserve the legacy alpha suffix and Canvas2D callers.
 export const T = {
   fontUI: "'Inter', system-ui, sans-serif",
-  fontMono: "'JetBrains Mono', monospace",
+  fontMono: "'Ioskeley Mono', monospace",
   r4: "4px",
   r6: "6px",
   r8: "8px",
