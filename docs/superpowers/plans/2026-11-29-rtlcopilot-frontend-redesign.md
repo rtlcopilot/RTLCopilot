@@ -54,8 +54,8 @@ At the end of every stage, run its focused checks plus `npm run build`, launch t
 | Stage | Deliverable | Tasks | Approval |
 | --- | --- | --- | --- |
 | 1 | Theme and functioning workbench shell | 1–2 | Implemented; user asked to continue to Stage 2 on 2026-12-06 |
-| 2 | Reliable graph edits, history, and artifact freshness | 3–4 | Implemented (uncommitted); awaiting manual review |
-| 3 | Block library, contextual inspector, and project documents | 5–6 | Pending |
+| 2 | Reliable graph edits, history, and artifact freshness | 3–4 | Committed (8ca7faf); user asked to continue to Stage 3 |
+| 3 | Block library, contextual inspector, and project documents | 5–6 | Implemented (uncommitted); awaiting manual review |
 | 4 | Saved verification setup and full simulation workspace | 7–8 | Pending |
 | 5 | Reviewable Copilot changes | 9 | Pending |
 | 6 | Integrated physical design and final interaction pass | 10–11 | Pending |
@@ -131,12 +131,12 @@ Typography follow-up (29 November 2026): Stage 1 originally shipped with JetBrai
 
 **Interfaces:** `getInspectorFields(selection,snapshot,contract) -> FieldDescriptor[]`; `validateInspectorEdit({selection,fieldId,draft,snapshot,contract}) -> {ok:boolean,value?:unknown,error?:string}`; `SelectionInspector({selection,snapshot,contract,onCommit,onReveal})`. Draft inputs stay local until valid commit; `onCommit(nextSnapshot)` uses Task 3. A field descriptor includes stable key, label, type, draft value, mixed/read-only state, and allowed values where bounded.
 
-- [ ] Write tests for comparator 1-bit output versus operand width, multiplication output width, parameterized bus fields, custom ports, invalid numeric/parameter drafts, and mixed-value selection. Assert an edit removing a port does not silently delete its edge: the edge remains and validation identifies the invalid handle.
-- [ ] Run the focused test and observe failure. Implement fields for all currently rendered node families, including FIFO depth/thresholds, counter/FSM, CORDIC iterations where supported, custom-block metadata and edge condition/priority. Enumerate fields from actual node data/handlers; do not infer them from mockup text. Use the existing contract for resolved port widths.
-- [ ] Add live block search using the existing categories; click-to-add uses viewport coordinates (ReactFlow conversion), not page pixel coordinates. Keep custom-block create/delete flows accessible.
-- [ ] Render compact node summaries, green selection, explicit port roles/widths, and a single inspector delete action. Remove inline editors only when equivalent inspector controls work. Preserve FSM state circles/edges where their shape carries meaning.
-- [ ] Run frontend tests, backend contract tests, and build; visually test ordinary/FSM/custom blocks, long names, dark/light themes, invalid drafts, keyboard rename/delete, and input-focused shortcut suppression.
-- [ ] Commit as `feat: add block library and contextual properties`.
+- [x] Write tests for comparator 1-bit output versus operand width, multiplication output width, parameterized bus fields, custom ports, invalid numeric/parameter drafts, and mixed-value selection. Assert an edit removing a port does not silently delete its edge: the edge remains and validation identifies the invalid handle.
+- [x] Run the focused test and observe failure. Implement fields for all currently rendered node families, including FIFO depth/thresholds, counter/FSM, CORDIC iterations where supported, custom-block metadata and edge condition/priority. Enumerate fields from actual node data/handlers; do not infer them from mockup text. Use the existing contract for resolved port widths.
+- [x] Add live block search using the existing categories; click-to-add uses viewport coordinates (ReactFlow conversion), not page pixel coordinates. Keep custom-block create/delete flows accessible.
+- [x] Render compact node summaries, green selection, explicit port roles/widths, and a single inspector delete action. Remove inline editors only when equivalent inspector controls work. Preserve FSM state circles/edges where their shape carries meaning.
+- [x] Run frontend tests, backend contract tests, and build; visually test ordinary/FSM/custom blocks, long names, dark/light themes, invalid drafts, keyboard rename/delete, and input-focused shortcut suppression.
+- [ ] Commit as `feat: add block library and contextual properties`. (Pending.)
 
 ### Task 6: Center documents and consolidated evidence
 
@@ -144,12 +144,14 @@ Typography follow-up (29 November 2026): Stage 1 originally shipped with JetBrai
 
 **Interfaces:** `openDocument(state,{id,kind,resourceId?,title}) -> state`; `closeDocument(state,id) -> state`, where kinds are `canvas|rtl|testbench|stimulus|simulation|pd|settings`. `GeneratedCodeDocument({fileName,content,status,provenance,onCopy,onDownload})`; evidence records use `{id,severity,sourceKind,message,objectId?,file?,line?,provenance}`. Reopening an ID focuses its existing tab rather than duplicating state.
 
-- [ ] Write document tests: repeated opens do not duplicate, closing active tab chooses a remaining tab/canvas, missing artifacts produce an empty state, project replacement clears previous-project documents, and text-only diagnostics have no invented cross-probe target.
-- [ ] Run focused tests and observe failure; implement tree/tabs plus read-only code view with line numbers, text search, copy/download, and current/stale markers. Use a text-safe renderer; never inject generated HDL as HTML. Native selection and horizontal scrolling must remain usable. A small highlighter is optional only if its license and compatibility are established; avoid adding an editor platform.
-- [ ] Move global parameters into Project Settings; retain per-selection summary in Properties. Extract RTL/TB, stimulus, verification sections from `BottomPanel.jsx` into reusable bodies before deleting legacy wrappers. Mount interim stimulus/simulation bodies with working controls until Stage 4 upgrades them.
-- [ ] Consolidate Problems/Logs/Verification in the evidence dock. Normalize graph DRC copy to Design checks, keep Physical DRC distinct, and attach object identifiers at the diagnostic producer where known. Show check-not-run/running/clean/stale separately. No fake counts or service-wide runs labeled project-specific.
-- [ ] Run frontend tests/build and browser checks: file tree selection, long source, safe rendering of HDL strings, code read-only, warning reveal, parameter edits, empty states, and restored canvas viewport after tab switching.
-- [ ] Commit as `feat: add artifact documents and evidence navigation`; capture Stage 3 evidence; pause.
+- [x] Write document tests: repeated opens do not duplicate, closing active tab chooses a remaining tab/canvas, missing artifacts produce an empty state, project replacement clears previous-project documents, and text-only diagnostics have no invented cross-probe target.
+- [x] Run focused tests and observe failure; implement tree/tabs plus read-only code view with line numbers, text search, copy/download, and current/stale markers. Use a text-safe renderer; never inject generated HDL as HTML. Native selection and horizontal scrolling must remain usable. A small highlighter is optional only if its license and compatibility are established; avoid adding an editor platform.
+- [x] Move global parameters into Project Settings; retain per-selection summary in Properties. Extract RTL/TB, stimulus, verification sections from `BottomPanel.jsx` into reusable bodies before deleting legacy wrappers. Mount interim stimulus/simulation bodies with working controls until Stage 4 upgrades them.
+- [x] Consolidate Problems/Logs/Verification in the evidence dock. Normalize graph DRC copy to Design checks, keep Physical DRC distinct, and attach object identifiers at the diagnostic producer where known. Show check-not-run/running/clean/stale separately. No fake counts or service-wide runs labeled project-specific.
+- [x] Run frontend tests/build and browser checks: file tree selection, long source, safe rendering of HDL strings, code read-only, warning reveal, parameter edits, empty states, and restored canvas viewport after tab switching.
+- [ ] Commit as `feat: add artifact documents and evidence navigation`. (Pending.); capture Stage 3 evidence; pause.
+
+Stage 3 evidence: [verification](../../../output/frontend-redesign/stage-3/verification.md). Paused for review.
 
 ## Stage 4 — Verification and saved project context
 

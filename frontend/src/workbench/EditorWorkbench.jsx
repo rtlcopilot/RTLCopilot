@@ -35,6 +35,9 @@ export default function EditorWorkbench({
   evidence,
   waveform,
   copilot,
+  inspector,
+  renderDocument,
+  selectionCount = 0,
   offline,
   onFit,
   onZoom,
@@ -101,7 +104,15 @@ export default function EditorWorkbench({
     setRightTab(c.isAiOpen ? "copilot" : "overview");
     if (c.isAiOpen) expandRight();
   }, [c.isAiOpen]);
+  // Selecting something while looking at the overview reveals its properties.
+  useEffect(() => {
+    if (selectionCount > 0) {
+      setRightTab((t) => (t === "overview" ? "properties" : t));
+    }
+  }, [selectionCount]);
   const openPanel = (tab) => {
+    if (tab === "rtl") return c.openRtl();
+    if (tab === "tb") return c.openTestbench();
     c.setShowBottomPanel(true);
     c.setActiveTab(tab);
   };
@@ -221,6 +232,7 @@ export default function EditorWorkbench({
         <button
           onClick={() => {
             setWorkspace("design");
+            c.openDoc({ id: "canvas", kind: "canvas", title: "Canvas" });
             c.setShowBottomPanel(false);
           }}
         >
@@ -235,10 +247,7 @@ export default function EditorWorkbench({
           <button
             className="wb-file"
             key={name}
-            onClick={() => {
-              c.setActiveRtlFile(name);
-              openPanel("rtl");
-            }}
+            onClick={() => c.openRtl(name)}
           >
             {name}
           </button>
@@ -258,6 +267,10 @@ export default function EditorWorkbench({
         <button onClick={() => run("physical")}>
           <Layers />
           Physical Design
+        </button>
+        <button onClick={() => c.openDoc({ id: "settings", kind: "settings", title: "Project settings" })}>
+          <Settings />
+          Project settings
         </button>
         <button
           onClick={() => {
@@ -410,37 +423,33 @@ export default function EditorWorkbench({
               role="tablist"
               aria-label="Editor views"
             >
-              <button
-                role="tab"
-                aria-selected={workspace === "design"}
-                onClick={() => setWorkspace("design")}
-              >
-                <CircuitBoard />
-                Canvas
-              </button>
-              {c.rtlReady && (
+              {c.docState.docs.map((d) => (
                 <button
+                  key={d.id}
                   role="tab"
-                  aria-selected={false}
-                  onClick={() => openPanel("rtl")}
+                  aria-selected={c.docState.activeId === d.id}
+                  onClick={() => c.openDoc(d)}
                 >
-                  <Code2 />
-                  RTL
+                  {d.kind === "canvas" ? <CircuitBoard /> : d.kind === "settings" ? <Settings /> : <Code2 />}
+                  {d.title}
+                  {d.kind !== "canvas" && (
+                    <span
+                      className="wb-doc-close"
+                      role="button"
+                      aria-label={`Close ${d.title}`}
+                      tabIndex={0}
+                      onClick={(e) => { e.stopPropagation(); c.closeDoc(d.id); }}
+                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); c.closeDoc(d.id); } }}
+                    >×</span>
+                  )}
                 </button>
-              )}
-              {c.tbReady && (
-                <button
-                  role="tab"
-                  aria-selected={false}
-                  onClick={() => openPanel("tb")}
-                >
-                  Testbench
-                </button>
-              )}
+              ))}
             </div>
-            {parameters}
             <div className="wb-document">
-              <div className="wb-document-canvas">
+              {c.docState.activeId !== "canvas" && (
+                <div className="wb-document-canvas">{renderDocument(c.docState.docs.find((d) => d.id === c.docState.activeId))}</div>
+              )}
+              <div className="wb-document-canvas" hidden={c.docState.activeId !== "canvas"}>
                 {canvas}
                 <div className="wb-canvas-tools">
                   <button
@@ -515,6 +524,7 @@ export default function EditorWorkbench({
             onToggle={toggleRight}
             tabs={[
               { id: "overview", label: "Overview" },
+              { id: "properties", label: "Properties" },
               { id: "copilot", label: "Copilot" },
             ]}
             activeTab={rightTab}
@@ -523,7 +533,7 @@ export default function EditorWorkbench({
               c.setIsAiOpen(tab === "copilot");
             }}
           >
-            {rightTab === "copilot" ? copilot : overview}
+            {rightTab === "copilot" ? copilot : rightTab === "properties" ? inspector : overview}
           </DockFrame>
         }
         evidence={

@@ -12,6 +12,11 @@ import { nextFreeIndex, detectLoops, stripNodeForSave } from "./utils";
 import { serializeGraph, sourceFingerprint } from "./workbench/graphSerialization.mjs";
 import useGraphController from "./workbench/useGraphController";
 import useArtifactController from "./workbench/useArtifactController";
+import SelectionInspector from "./workbench/SelectionInspector";
+import GeneratedCodeDocument from "./workbench/GeneratedCodeDocument";
+import ProjectSettingsDocument from "./workbench/ProjectSettingsDocument";
+import { createDocumentState, openDocument, closeDocument, resetDocuments, documentEmptyState } from "./workbench/documents.mjs";
+import { applyInspectorEdit, findInvalidConnections } from "./workbench/inspectorFields.mjs";
 import {
   loadPortContract,
   resolveWidth as pcResolveWidth,
@@ -62,6 +67,7 @@ export default function App() {
 
   const [canonicalIR,    setCanonicalIR]    = useState(null);  
   const [activeRtlFile,  setActiveRtlFile]  = useState("top.v");
+  const [docState, setDocState] = useState(createDocumentState);
   const [tbSteps,        setTbSteps]        = useState([{ time: 0, values: {} }]);
   const [tbConfig,       setTbConfig]       = useState({
     resetType: "sync", resetActive: "high",
@@ -281,6 +287,7 @@ export default function App() {
     setParams([{ name: "DATA_WIDTH", value: "8" }]);
     graph.replaceProjectGraph();
     artifacts.newProjectSession();
+    setDocState(resetDocuments());
     setAiLoading(false);
     setCanonicalIR(null);
     setShowWaveform(false); setWaveformHeight(420);
@@ -351,6 +358,7 @@ export default function App() {
         const { nodes: ns, edges: es, params: ps } = d.project.canvas;
         graph.replaceProjectGraph();
         artifacts.newProjectSession();
+        setDocState(resetDocuments());
         setAiLoading(false);
         setNodes((ns || []).map((n) => hydrateNode(n)));
         setEdges((es || []).map((e) => ({ ...e, type: e.data?.isFsm ? "fsm" : "smoothstep", animated: false })));
@@ -484,6 +492,71 @@ export default function App() {
     artifacts.setRtl(files, { sourceFingerprint: fp, stimulusFingerprint: null });
   }, [params, artifacts]); // eslint-disable-line
 
+  // ── Inspector: selection, edits, and invalid-connection reporting ──────────
+  const portContractApi = useMemo(() => ({ canonical: pcCanonical, validHandles: pcValidHandles, resolveWidth: pcResolveWidth }), []);
+  const selection = useMemo(() => ({
+    nodeIds: nodes.filter((n) => n.selected).map((n) => n.id),
+    edgeIds: edges.filter((e) => e.selected).map((e) => e.id),
+  }), [nodes, edges]);
+  const invalidConnections = useMemo(() => findInvalidConnections(graph.snapshot, portContractApi), [graph.snapshot, portContractApi]);
+  const invalidEdgeIds = useMemo(() => new Set(invalidConnections.map((w) => w.edgeId)), [invalidConnections]);
+  const displayEdges = useMemo(() => invalidEdgeIds.size === 0 ? edges : edges.map((e) =>
+    invalidEdgeIds.has(e.id) ? { ...e, style: { ...(e.style || {}), stroke: T.red, strokeDasharray: "5 4" } } : e), [edges, invalidEdgeIds]);
+
+  const applyInspector = useCallback((sel, fieldId, value) => {
+    setCanonicalIR(null);
+    if (sel.nodeIds.length) setNodes((ns) => applyInspectorEdit({ selection: sel, fieldId, value, snapshot: { nodes: ns, edges: [], params: [] } }).nodes);
+    else setEdges((es) => applyInspectorEdit({ selection: sel, fieldId, value, snapshot: { nodes: [], edges: es, params: [] } }).edges);
+    setIsDirty(true);
+  }, [setNodes, setEdges]);
+
+  const deleteSelection = useCallback((sel) => {
+    const ids = new Set(sel.nodeIds);
+    setCanonicalIR(null);
+    setNodes((ns) => ns.filter((n) => !ids.has(n.id)));
+    setEdges((es) => es.filter((e) => !ids.has(e.source) && !ids.has(e.target)));
+  }, [setNodes, setEdges]);
+
+  const revealEdge = useCallback((edgeId) => {
+    setNodes((ns) => ns.map((n) => n.selected ? { ...n, selected: false } : n));
+    setEdges((es) => es.map((e) => ({ ...e, selected: e.id === edgeId })));
+  }, [setNodes, setEdges]);
+
+  // ── Documents ─────────────────────────────────────────────────────────────
+  const openDoc = useCallback((doc) => setDocState((s) => openDocument(s, doc)), []);
+  const closeDoc = useCallback((id) => setDocState((s) => closeDocument(s, id)), []);
+  const openRtl = useCallback((file = "top.v") => openDoc({ id: `rtl:${file}`, kind: "rtl", resourceId: file, title: file }), [openDoc]);
+  const openTestbench = useCallback(() => openDoc({ id: "testbench", kind: "testbench", title: "top_tb.v" }), [openDoc]);
+
+  const revealNode = useCallback((nodeId) => {
+    openDoc({ id: "canvas", kind: "canvas", title: "Canvas" });
+    setEdges((es) => es.map((e) => (e.selected ? { ...e, selected: false } : e)));
+    setNodes((ns) => ns.map((n) => ({ ...n, selected: n.id === nodeId })));
+    setTimeout(() => rfInstance?.fitView({ nodes: [{ id: nodeId }], duration: 250, maxZoom: 1.2, padding: 0.4 }), 50);
+  }, [openDoc, setNodes, setEdges, rfInstance]);
+
+  const updateParams = useCallback((next) => { setCanonicalIR(null); setParams(next); }, []);
+
+  const renderDocument = (doc) => {
+    if (!doc) return null;
+    if (doc.kind === "settings") {
+      return (
+        <ProjectSettingsDocument
+          projectName={projectName} onRename={setProjectName}
+          params={params} onParamsChange={updateParams}
+          hasNodes={nodes.length > 0}
+          onClear={() => { if (window.confirm("Clear the canvas? This will remove all blocks and connections.")) _resetCanvas(); }}
+        />
+      );
+    }
+    const isTb = doc.kind === "testbench";
+    const content = isTb ? testbenchCode : verilogFiles[doc.resourceId];
+    const status = isTb ? tbStatus : rtlStatus;
+    const empty = content == null ? (isTb ? documentEmptyState("testbench", "missing") : (rtlReady ? "This file is no longer part of the generated output." : documentEmptyState("rtl", "missing"))) : documentEmptyState(doc.kind, status);
+    if (empty || content == null) return <div className="wb-empty-doc"><p>{empty}</p></div>;
+    return <GeneratedCodeDocument fileName={doc.title} content={content} status={status} />;
+  };
+
   const handleDeleteCustomBlock = async (blockId) => {
     try {
       const headers = await _authHeaders();
@@ -495,8 +568,22 @@ export default function App() {
     }
   };
 
+  // New blocks land at the visible canvas centre (converted from screen to flow
+  // coordinates), staggered so repeated adds do not stack exactly.
+  const nextBlockPosition = () => {
+    const stagger = (nodes.length % 6) * 24;
+    const pane = document.querySelector(".react-flow");
+    if (rfInstance?.screenToFlowPosition && pane) {
+      const r = pane.getBoundingClientRect();
+      const p = rfInstance.screenToFlowPosition({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+      return { x: p.x - 80 + stagger, y: p.y - 60 + stagger };
+    }
+    return { x: (nodes.length % MAX_COLS) * GRID_X + 50, y: Math.floor(nodes.length / MAX_COLS) * GRID_Y + 50 };
+  };
+
   const addNode = () => {
     setCanonicalIR(null);
+    const position = nextBlockPosition();
     const idx = nextFreeIndex(nodes, selected.type);
     const id  = `${selected.type}_${idx}`;
     const cordicOps = ["sine_cos", "arctan", "sinh_cosh", "tanh", "exp", "ln", "sqrt"];
@@ -513,7 +600,7 @@ export default function App() {
         }
         setNodes((nds) => [...nds, hydrateNode({
           id, type: "custom_block",
-          position: { x: (nodes.length % MAX_COLS) * GRID_X + 50, y: Math.floor(nodes.length / MAX_COLS) * GRID_Y + 50 },
+          position,
           data: {
             name: selected.customName || id, label: selected.label,
             customName:      selected.customName,
@@ -529,7 +616,7 @@ export default function App() {
     }
     setNodes((nds) => [...nds, hydrateNode({
       id, type: selected.type,
-      position: { x: (nodes.length % MAX_COLS) * GRID_X + 50, y: Math.floor(nodes.length / MAX_COLS) * GRID_Y + 50 },
+      position,
       data: { name: id, label: selected.label, op: selected.op, width: selected.type === "macro_cordic" ? "16" : "8", value: 0, onChangeValue: handleValueChange, iterations: cordicOps.includes(selected.op) ? "16" : undefined, isMacro: !!selected.abstraction },
     })]);
   };
@@ -726,6 +813,7 @@ export default function App() {
 
   const runDRC = () => {
     const errorNodes = new Set(); const warnNodes = new Set(); const logs = [];
+    const note = (msg, objectId) => logs.push({ msg, objectId });
     const resolveOutWidth = (node, srcPort) => {
       if (!node) return 1;
       const w = pcResolveWidth(node.type, srcPort, "outputs", node.data);
@@ -742,26 +830,26 @@ export default function App() {
         const pinId = edge.targetHandle || "default";
         const srcNode = nodes.find((n) => n.id === edge.source);
         const srcPort = edge.sourceHandle || "out";
-        if (usedHandles.has(pinId)) { errorNodes.add(targetNode.id); logs.push(`❌ Collision: Multiple drivers on "${pinId}" of ${targetNode.data.name}`); }
+        if (usedHandles.has(pinId)) { errorNodes.add(targetNode.id); note(`❌ Collision: Multiple drivers on "${pinId}" of ${targetNode.data.name}`, targetNode.id); }
         usedHandles.add(pinId);
         if (!srcNode) return;
         const actualSrcWidth = resolveOutWidth(srcNode, srcPort);
         if (targetNode.type === "splitter" && pinId === "in") {
           const raw = (targetNode.data.bitIndex || "0").toString().trim();
           const hi  = parseInt(raw.includes(":") ? raw.split(":")[0] : raw) || 0;
-          if (actualSrcWidth < hi + 1) { errorNodes.add(targetNode.id); errorNodes.add(srcNode.id); logs.push(`📏 Splitter too narrow: ${srcNode.data.name} (${actualSrcWidth}-bit) → ${targetNode.data.name} needs ≥${hi+1} bits`); }
+          if (actualSrcWidth < hi + 1) { errorNodes.add(targetNode.id); errorNodes.add(srcNode.id); note(`📏 Splitter too narrow: ${srcNode.data.name} (${actualSrcWidth}-bit) → ${targetNode.data.name} needs ≥${hi+1} bits`, targetNode.id); }
           return;
         }
         const expected = expectedPinWidth(targetNode, pinId);
         if (expected === undefined) {
           errorNodes.add(targetNode.id);
           const valid = pcValidHandles(targetNode.type, "inputs", targetNode.data);
-          logs.push(`❌ Unknown pin: ${targetNode.data.name}.${pinId} is not an input of ${targetNode.type}` +
-                    (valid.length ? ` (valid: ${valid.join(", ")})` : ""));
+          note(`❌ Unknown pin: ${targetNode.data.name}.${pinId} is not an input of ${targetNode.type}` +
+                    (valid.length ? ` (valid: ${valid.join(", ")})` : ""), targetNode.id);
         } else if (expected !== null && actualSrcWidth !== null &&
                    actualSrcWidth !== expected) {
           errorNodes.add(targetNode.id); errorNodes.add(srcNode.id);
-          logs.push(`📏 Width mismatch: ${srcNode.data.name}.${srcPort} (${actualSrcWidth}-bit) → ${targetNode.data.name}.${pinId} (expects ${expected}-bit)`);
+          note(`📏 Width mismatch: ${srcNode.data.name}.${srcPort} (${actualSrcWidth}-bit) → ${targetNode.data.name}.${pinId} (expects ${expected}-bit)`, targetNode.id);
         }
       });
       // Canonicalise so a pin wired as "enable" satisfies a required "en".
@@ -771,13 +859,14 @@ export default function App() {
       pcRequiredInputs(targetNode.type, targetNode.data).forEach((pin) => {
         if (!connectedPins.has(pin)) {
           warnNodes.add(targetNode.id);
-          logs.push(`⚠️  ${targetNode.data.name}: required pin "${pin}" unconnected`);
+          note(`⚠️  ${targetNode.data.name}: required pin "${pin}" unconnected`, targetNode.id);
         }
       });
     });
     detectLoops(nodes, edges).forEach((msg) => {
-      logs.push(`🔄 ${msg}`);
-      nodes.forEach((n) => { if (msg.includes(n.data.name) || msg.includes(n.id)) errorNodes.add(n.id); });
+      const involved = nodes.filter((n) => msg.includes(n.data.name) || msg.includes(n.id));
+      involved.forEach((n) => errorNodes.add(n.id));
+      note(`🔄 ${msg}`, involved[0]?.id);
     });
     setNodes((nds) => nds.map((node) => {
       const isErr  = errorNodes.has(node.id);
@@ -785,8 +874,8 @@ export default function App() {
       if (!isErr && !isWarn) { const { border: _b, boxShadow: _s, ...restStyle } = node.style || {}; return { ...node, style: restStyle }; }
       return { ...node, style: { ...(node.style || {}), border: isErr ? "2px solid #ef4444" : "2px solid #f59e0b", boxShadow: isErr ? "0 0 12px rgba(239,68,68,0.45)" : "0 0 10px rgba(245,158,11,0.4)" } };
     }));
-    const structured = logs.map((msg) => ({ msg, type: msg.startsWith("❌") || msg.startsWith("🔄") ? "error" : msg.startsWith("⚠") ? "warn" : "info" }));
-    if (structured.length === 0) structured.push({ msg: "✅ DRC Passed — no issues found!", type: "pass" });
+    const structured = logs.map(({ msg, objectId }) => ({ objectId, msg, type: msg.startsWith("❌") || msg.startsWith("🔄") ? "error" : msg.startsWith("⚠") ? "warn" : "info" }));
+    if (structured.length === 0) structured.push({ msg: "✅ Design checks passed — no issues found.", type: "pass" });
     setDrcLogs(structured);
     setShowBottomPanel(true);
     setActiveTab("drc");
@@ -1045,12 +1134,17 @@ export default function App() {
       <EditorWorkbench offline={OFFLINE_MODE}
         controls={{modalOpen: isAuthOpen || showOnboarding || isCustomBlockOpen || isByokOpen || isFeedbackOpen, setHasEntered, setCurrentPage, user, isAiOpen, setIsAiOpen, byokKey, setIsByokOpen,
         runDRC, triggerClockTick, rtlReady, tbReady, rtlStatus, tbStatus, simStatus, exportReady, exportReason, simBlocked, simBlockedReason,
+        docState, openDoc, closeDoc, openRtl, openTestbench,
         undo: graph.undo, redo: graph.redo, canUndo: graph.canUndo, canRedo: graph.canRedo, nodes, simulating, generateVerilog, generateTB, runSimulation,
         setShowBottomPanel, setActiveTab, verilogFiles, testbenchCode, projectName, setProjectName, saveProject, isSaving, isDirty,
         showBottomPanel, fetchProjects, setIsAuthOpen, projects, projectsLoading, currentProjectId, loadProject, deleteProject, handleSignOut,
         resetCanvas: _resetCanvas, edgeCount: edges.length, setActiveRtlFile}}
         onFit={() => rfInstance?.fitView({padding:0.2})}
         onZoom={direction => direction > 0 ? rfInstance?.zoomIn() : rfInstance?.zoomOut()}
+        selectionCount={selection.nodeIds.length + selection.edgeIds.length}
+        renderDocument={renderDocument}
+        inspector={(<SelectionInspector selection={selection} snapshot={graph.snapshot} contract={portContractApi}
+          invalid={invalidConnections} onApply={applyInspector} onDelete={deleteSelection} onReveal={revealEdge} />)}
         palette={(<ComponentPalette embedded
           selected={selected}
           setSelected={setSelected}
@@ -1059,38 +1153,8 @@ export default function App() {
           onCreateCustomBlock={() => setIsCustomBlockOpen(true)}
           onDeleteCustomBlock={handleDeleteCustomBlock}
         />)}
-        parameters={(<div className="wb-params">
-        <span className="wb-params-label">Parameters</span>
-        {params.map((p, i) => (
-          <div key={i} className="param-chip">
-            <input value={p.name} onChange={(e) => { setCanonicalIR(null); const n = [...params]; n[i].name = e.target.value; setParams(n); }} style={{ width: `${Math.max(40, p.name.length * 7.5)}px` }} />
-            <span className="param-eq">=</span>
-            <input className="param-val" value={p.value} onChange={(e) => { setCanonicalIR(null); const n = [...params]; n[i].value = e.target.value; setParams(n); }} />
-            <button className="param-del" onClick={() => { if (params.length > 1) { setCanonicalIR(null); setParams(params.filter((_, idx) => idx !== i)); } }}>×</button>
-          </div>
-        ))}
-        <button onClick={() => { setCanonicalIR(null); setParams([...params, { name: "PARAM", value: "0" }]); }}
-          style={{ height: "24px", padding: "0 9px", background: "transparent", border: `1px dashed ${T.border2}`, borderRadius: T.r6, color: T.textMuted, fontSize: "17px", cursor: "pointer", fontFamily: T.fontUI, whiteSpace: "nowrap" }}
-          onMouseEnter={(e) => { e.currentTarget.style.color = T.textSecondary; e.currentTarget.style.borderColor = `${T.blue}44`; }}
-          onMouseLeave={(e) => { e.currentTarget.style.color = T.textMuted; e.currentTarget.style.borderColor = T.border2; }}>
-          + param
-        </button>
-        {/* Clear canvas button */}
-        {nodes.length > 0 && (
-          <button onClick={() => {
-            if (window.confirm("Clear the canvas? This will remove all blocks and connections.")) {
-              _resetCanvas();
-            }
-          }}
-            style={{ marginLeft: "auto", height: "24px", padding: "0 10px", background: "transparent", border: `1px solid ${T.border2}`, borderRadius: T.r6, color: T.textMuted, fontSize: "11px", cursor: "pointer", fontFamily: T.fontUI, whiteSpace: "nowrap", flexShrink: 0 }}
-            onMouseEnter={(e) => { e.currentTarget.style.color = "#ef4444"; e.currentTarget.style.borderColor = "#ef444466"; }}
-            onMouseLeave={(e) => { e.currentTarget.style.color = T.textMuted; e.currentTarget.style.borderColor = T.border2; }}>
-            ✕ Clear canvas
-          </button>
-        )}
-      </div>)}
         canvas={(<ReactFlow
-            nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
+            nodes={nodes} edges={displayEdges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
             onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
             onNodesDelete={onNodesDelete} onEdgesDelete={onEdgesDelete}
             isValidConnection={isValidConnection} onConnect={onConnect} onInit={setRfInstance} fitView
@@ -1115,6 +1179,7 @@ export default function App() {
         verifyIntent={verifyIntent} setVerifyIntent={setVerifyIntent}
         runVerification={runVerification} runAutoVerification={runAutoVerification}
         setCurrentPage={setCurrentPage}
+        onRevealObject={revealNode}
       />)}
         waveform={(showWaveform && simulationResult && (
         <WaveformViewer
