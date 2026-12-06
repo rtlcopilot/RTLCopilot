@@ -592,7 +592,7 @@ export const FsmStateNode = ({ id, data }) => {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", position: "relative" }}>
-      <div style={{ ...stateCircle, width: `${CIRCLE}px`, height: `${CIRCLE}px`, position: "relative", cursor: "default", flexShrink: 0 }}>
+      <div className="rtl-state-symbol" style={{ ...stateCircle, width: `${CIRCLE}px`, height: `${CIRCLE}px`, position: "relative", cursor: "default", flexShrink: 0 }}>
         <button style={{ ...deleteBtnStyle, top: "-6px", right: "-6px" }}
           onClick={(e) => { e.stopPropagation(); if (data.onDelete) data.onDelete(id); }}>×</button>
         <div style={{ fontSize: "8px", fontWeight: "700", letterSpacing: "2px", color: T.purple, textTransform: "uppercase", fontFamily: T.fontUI, marginBottom: "2px", opacity: 0.85 }}>STATE</div>

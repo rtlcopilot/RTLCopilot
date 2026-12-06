@@ -19,7 +19,7 @@ const NodeWrapper = ({
   ].includes(data.op);
 
   return (
-    <div style={{ ...customStyle, position: "relative" }}>
+    <div className="rtl-component" style={{ ...customStyle, position: "relative" }}>
       <button
         style={deleteBtnStyle}
         onClick={(e) => {

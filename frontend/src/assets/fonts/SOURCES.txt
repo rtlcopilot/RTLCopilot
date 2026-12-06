@@ -1,5 +1,4 @@
-Bundled fonts, downloaded 29 November 2026 from Google's official font repository.
-Inter.ttf: https://github.com/google/fonts/blob/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf
-JetBrainsMono.ttf: https://github.com/google/fonts/blob/main/ofl/jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf
-Both are distributed under SIL Open Font License 1.1. Full copyright and license notices are preserved in Inter-OFL.txt and JetBrainsMono-OFL.txt.
-No external font request or new runtime package is required.
+Inter.ttf: https://github.com/google/fonts/tree/main/ofl/inter
+IoskeleyMono-Regular.woff2, IoskeleyMono-Medium.woff2, IoskeleyMono-Bold.woff2: unmodified Standard Normal-width web fonts from https://github.com/ahatem/IoskeleyMono/releases/latest/download/IoskeleyMono-Web.zip
+Downloaded 29 November 2026. Both fonts are licensed under SIL OFL 1.1; copyright and full license notices are preserved in Inter-OFL.txt and IoskeleyMono-OFL.txt.
+Fonts are bundled locally; no external font request is required.

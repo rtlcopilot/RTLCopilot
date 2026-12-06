@@ -5,9 +5,24 @@
   font-display: swap;
 }
 @font-face {
-  font-family: "JetBrains Mono";
-  src: url("../assets/fonts/JetBrainsMono.ttf") format("truetype");
-  font-weight: 100 800;
+  font-family: "Ioskeley Mono";
+  src: url("../assets/fonts/IoskeleyMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Ioskeley Mono";
+  src: url("../assets/fonts/IoskeleyMono-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Ioskeley Mono";
+  src: url("../assets/fonts/IoskeleyMono-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
   font-display: swap;
 }
 :root {
@@ -34,6 +49,8 @@
   --shadow: 0 6px 20px #15171a1a;
   --grid: #e2dfd8;
   --selection: #1f9d55;
+  --component-outline: #8a8500;
+  --block-text: #000000;
   --bus: #7b4bb8;
   font-family: Inter, system-ui, sans-serif;
   font-size: 13px;
@@ -64,6 +81,8 @@
   --shadow: 0 6px 20px #0007;
   --grid: #26282d;
   --selection: #4ade80;
+  --component-outline: #f3f330;
+  --block-text: #ffffff;
   --bus: #a78bdb;
   color-scheme: dark;
 }
@@ -224,7 +243,7 @@ button {
 .wb-search kbd {
   margin-left: auto;
   font:
-    10px "JetBrains Mono",
+    10px "Ioskeley Mono",
     monospace;
   border: 1px solid var(--line);
   border-radius: 4px;
@@ -518,7 +537,7 @@ button {
 }
 .wb-tree .wb-file {
   padding-left: 32px;
-  font-family: "JetBrains Mono", monospace;
+  font-family: "Ioskeley Mono", monospace;
   font-size: 11px;
 }
 .wb-tree small {
@@ -622,7 +641,7 @@ button {
   background: none;
   color: var(--ink);
   font:
-    11px "JetBrains Mono",
+    11px "Ioskeley Mono",
     monospace;
 }
 .param-val {
@@ -925,7 +944,7 @@ button {
 }
 .react-flow__edge-text {
   fill: var(--muted) !important;
-  font-family: "JetBrains Mono", monospace;
+  font-family: "Ioskeley Mono", monospace;
 }
 .react-flow__edge-textbg {
   fill: var(--panel) !important;
@@ -1062,4 +1081,19 @@ button {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* Keep HDL operators and technical readouts literal. */
+:root { font-variant-ligatures: none; }
+
+/* Reference-inspired circuit outlines; selection and diagnostics keep their own cues. */
+.rtl-component, .rtl-state-symbol { border: 1.5px solid var(--component-outline) !important; }
+
+/* Block labels and editable values use neutral text in both themes. */
+.react-flow__node, .react-flow__node * { color: var(--block-text) !important; }
+
+/* Pin dots follow the same neutral color as block text. */
+.react-flow__node .react-flow__handle {
+  background: var(--block-text) !important;
+  border-color: var(--block-text) !important;
 }

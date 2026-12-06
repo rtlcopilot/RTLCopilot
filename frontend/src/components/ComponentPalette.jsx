@@ -10,7 +10,7 @@ const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onC
   const toggle = (label) =>
     setCollapsed((prev) => ({ ...prev, [label]: !prev[label] }));
 
-  const MY_BLOCKS_COLOR = "#a78bfa"; 
+  const MY_BLOCKS_COLOR = T.categoryCustom;
 
   return (
     <div
