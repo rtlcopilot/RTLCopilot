@@ -1,5 +1,8 @@
+import "./pd.css";
+import { History } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { createDesktopPDSession } from "./pdSession.mjs";
+import { createPDRunContext, canAttachRun } from "./workbench/pdRunContext.mjs";
 
 const ChevronLeft  = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>;
 const Play         = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>;
@@ -158,7 +161,7 @@ async function callCheckExplain({ stage, checks, fixes, guidance }) {
 const CHECK_STATUS_RANK = { error: 3, warning: 2, unset: 1, ok: 0 };
 const CHECK_DOT_CLS = {
   ok: "bg-green-400", warning: "bg-yellow-400",
-  error: "bg-red-400", unset: "bg-gray-500",
+  error: "bg-red-400", unset: "bg-pd-quiet",
 };
 
 function worstCheckStatus(checkData) {
@@ -245,20 +248,20 @@ const DEFAULT_CONFIGS = {
 };
 
 function StatusIcon({ status }) {
-  if (status === "pending")  return <Circle       className="w-4 h-4 text-gray-500" />;
-  if (status === "running")  return <Loader2      className="w-4 h-4 text-yellow-400 animate-spin" />;
-  if (status === "complete") return <CheckCircle2 className="w-4 h-4 text-green-400" />;
-  if (status === "error")    return <AlertCircle  className="w-4 h-4 text-red-400" />;
+  if (status === "pending")  return <Circle       className="w-4 h-4 text-pd-quiet" />;
+  if (status === "running")  return <Loader2      className="w-4 h-4 text-pd-warn animate-spin" />;
+  if (status === "complete") return <CheckCircle2 className="w-4 h-4 text-pd-ok" />;
+  if (status === "error")    return <AlertCircle  className="w-4 h-4 text-pd-err" />;
   return null;
 }
 
 function StatusBadge({ status }) {
   const cls = {
-    pending:  "bg-gray-700 text-gray-300",
-    running:  "bg-yellow-700 text-yellow-100",
-    complete: "bg-green-700 text-green-100",
-    error:    "bg-red-700 text-red-100",
-  }[status] || "bg-gray-700 text-gray-300";
+    pending:  "bg-pd-strong text-pd-muted",
+    running:  "bg-pd-warn/20 text-pd-warn",
+    complete: "bg-pd-ok/20 text-pd-ok",
+    error:    "bg-pd-err/20 text-pd-err",
+  }[status] || "bg-pd-strong text-pd-muted";
   return <span className={`px-2 py-0.5 rounded text-xs font-mono font-semibold uppercase ${cls}`}>{status}</span>;
 }
 
@@ -266,7 +269,7 @@ function Field({ label, children, tip }) {
   return (
     <div>
       <div className="flex items-center mb-1">
-        <label className="text-xs text-[#888896] uppercase tracking-wide font-semibold">{label}</label>
+        <label className="text-xs text-pd-muted uppercase tracking-wide font-semibold">{label}</label>
         {tip && <Tooltip text={tip} />}
       </div>
       {children}
@@ -274,7 +277,7 @@ function Field({ label, children, tip }) {
   );
 }
 
-const inputCls = "w-full bg-[#0a0a0f] border border-[#2a2a3a] rounded px-2 py-1 text-sm text-[#e0e0e8] focus:border-[#8b5cf6] outline-none";
+const inputCls = "w-full bg-pd-app border border-pd-strong rounded px-2 py-1 text-sm text-pd-ink focus:border-pd-accent outline-none";
 
 function Inp({ value, onChange, type = "text", min, max, step }) {
   return (
@@ -296,10 +299,10 @@ function Toggle({ value, onChange, label }) {
   return (
     <label className="flex items-center gap-2 cursor-pointer select-none">
       <div onClick={() => onChange(!value)}
-        className={`w-8 h-4 rounded-full transition-colors relative flex-shrink-0 ${value ? "bg-[#8b5cf6]" : "bg-[#2a2a3a]"}`}>
+        className={`w-8 h-4 rounded-full transition-colors relative flex-shrink-0 ${value ? "bg-pd-accent" : "bg-pd-strong"}`}>
         <div className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-transform ${value ? "translate-x-4" : "translate-x-0.5"}`} />
       </div>
-      <span className="text-xs text-[#888896]">{label}</span>
+      <span className="text-xs text-pd-muted">{label}</span>
     </label>
   );
 }
@@ -389,10 +392,10 @@ function Tooltip({ text }) {
       <button
         onMouseEnter={() => setShow(true)}
         onMouseLeave={() => setShow(false)}
-        className="w-3.5 h-3.5 rounded-full bg-[#2a2a3a] text-[#888896] text-xs flex items-center justify-center hover:bg-[#8b5cf6] hover:text-white transition-colors leading-none"
+        className="w-3.5 h-3.5 rounded-full bg-pd-strong text-pd-muted text-xs flex items-center justify-center hover:bg-pd-accent hover:text-white transition-colors leading-none"
       >?</button>
       {show && (
-        <div className="absolute z-50 left-5 top-0 w-64 bg-[#1a1a2e] border border-[#8b5cf6] rounded-lg p-3 text-xs text-[#c0c0d0] leading-relaxed shadow-xl">
+        <div className="absolute z-50 left-5 top-0 w-64 bg-pd-raised border border-pd-accent rounded-lg p-3 text-xs text-pd-ink leading-relaxed shadow-xl">
           {text}
         </div>
       )}
@@ -465,7 +468,7 @@ function ConfigPanel({ stageId, config, onChange }) {
           <Inp type="number" value={config.core_margin_um} onChange={v => set("core_margin_um", v)} min={1} max={100} step={1} />
         </Field>
       </div>
-      <p className="text-xs text-[#888896] font-semibold uppercase tracking-wide pt-1">Pin Edges (optional)</p>
+      <p className="text-xs text-pd-muted font-semibold uppercase tracking-wide pt-1">Pin Edges (optional)</p>
       <div className="grid grid-cols-2 gap-3">
         {["top", "bottom", "left", "right"].map(edge => (
           <Field key={edge}
@@ -506,7 +509,7 @@ function ConfigPanel({ stageId, config, onChange }) {
         <Toggle value={config.congestion_driven} onChange={v => set("congestion_driven", v)} label="Congestion-driven placement" />
       </div>
       {/* Repair passes */}
-      <div className="grid grid-cols-3 gap-3 border-t border-[#2a2a3a] pt-3">
+      <div className="grid grid-cols-3 gap-3 border-t border-pd-strong pt-3">
         <Field label="Max Wire Length (µm)" tip={TOOLTIPS.max_wire_length}>
           <Inp type="number" value={config.max_wire_length} onChange={v => set("max_wire_length", v)} min={10} max={500} step={10} />
         </Field>
@@ -529,7 +532,7 @@ function ConfigPanel({ stageId, config, onChange }) {
         </Field>
       </div>
       {/* Verification thresholds */}
-      <div className="grid grid-cols-2 gap-3 border-t border-[#2a2a3a] pt-3">
+      <div className="grid grid-cols-2 gap-3 border-t border-pd-strong pt-3">
         <Field label="✓ WNS Margin (ns)" tip={TOOLTIPS.wns_margin_ns}>
           <Inp type="number" value={config.wns_margin_ns ?? ""} onChange={v => set("wns_margin_ns", isNaN(v) ? "" : v)} min={0} max={10} step={0.1} />
         </Field>
@@ -543,7 +546,7 @@ function ConfigPanel({ stageId, config, onChange }) {
   if (stageId === "routing") return (
     <div className="space-y-3">
       <LibCorner />
-      <p className="text-xs text-[#888896] font-semibold uppercase tracking-wide">Signal Layers</p>
+      <p className="text-xs text-pd-muted font-semibold uppercase tracking-wide">Signal Layers</p>
       <div className="grid grid-cols-3 gap-3">
         <Field label="Bottom Layer" tip={TOOLTIPS.bottom_routing_layer}>
           <Sel value={config.bottom_routing_layer} onChange={v => set("bottom_routing_layer", v)}
@@ -557,7 +560,7 @@ function ConfigPanel({ stageId, config, onChange }) {
           <Inp type="number" value={config.congestion_iterations} onChange={v => set("congestion_iterations", v)} min={5} max={100} step={5} />
         </Field>
       </div>
-      <p className="text-xs text-[#888896] font-semibold uppercase tracking-wide pt-1">Clock Layers (NDR)</p>
+      <p className="text-xs text-pd-muted font-semibold uppercase tracking-wide pt-1">Clock Layers (NDR)</p>
       <div className="grid grid-cols-4 gap-3">
         <Field label="Clock Bottom" tip={TOOLTIPS.clock_bottom_layer}>
           <Sel value={config.clock_bottom_layer} onChange={v => set("clock_bottom_layer", v)}
@@ -574,7 +577,7 @@ function ConfigPanel({ stageId, config, onChange }) {
           <Inp type="number" value={config.clock_ndr_space_mult} onChange={v => set("clock_ndr_space_mult", v)} min={1} max={4} step={1} />
         </Field>
       </div>
-      <div className="flex gap-6 border-t border-[#2a2a3a] pt-3">
+      <div className="flex gap-6 border-t border-pd-strong pt-3">
         <Toggle value={config.antenna_fixing} onChange={v => set("antenna_fixing", v)} label="Enable antenna fixing" />
       </div>
       {config.antenna_fixing && (
@@ -623,7 +626,7 @@ function ConfigPanel({ stageId, config, onChange }) {
           <Inp type="number" value={config.output_delay_frac} onChange={v => set("output_delay_frac", v)} min={0} max={0.9} step={0.05} />
         </Field>
       </div>
-      <div className="grid grid-cols-3 gap-3 border-t border-[#2a2a3a] pt-3">
+      <div className="grid grid-cols-3 gap-3 border-t border-pd-strong pt-3">
         <Field label="Late Derate (OCV)" tip={TOOLTIPS.late_derate}>
           <Inp type="number" value={config.late_derate} onChange={v => set("late_derate", v)} min={1.0} max={1.2} step={0.01} />
         </Field>
@@ -644,7 +647,7 @@ function ConfigPanel({ stageId, config, onChange }) {
         <Field label="VDD Net" tip={TOOLTIPS.vdd_net}><Inp value={config.vdd_net} onChange={v => set("vdd_net", v)} /></Field>
         <Field label="VSS Net" tip={TOOLTIPS.vss_net}><Inp value={config.vss_net} onChange={v => set("vss_net", v)} /></Field>
       </div>
-      <p className="text-xs text-[#888896] font-semibold uppercase tracking-wide pt-1">Primary Straps</p>
+      <p className="text-xs text-pd-muted font-semibold uppercase tracking-wide pt-1">Primary Straps</p>
       <div className="grid grid-cols-3 gap-3">
         <Field label="Layer" tip={TOOLTIPS.straps_layer}>
           <Sel value={config.straps_layer} onChange={v => set("straps_layer", v)} options={["met3","met4","met5"]} />
@@ -656,7 +659,7 @@ function ConfigPanel({ stageId, config, onChange }) {
           <Inp type="number" value={config.straps_pitch} onChange={v => set("straps_pitch", v)} min={5} max={100} step={0.5} />
         </Field>
       </div>
-      <p className="text-xs text-[#888896] font-semibold uppercase tracking-wide pt-1">Second Strap Layer (Mesh)</p>
+      <p className="text-xs text-pd-muted font-semibold uppercase tracking-wide pt-1">Second Strap Layer (Mesh)</p>
       <div className="grid grid-cols-3 gap-3">
         <Field label="Layer" tip={TOOLTIPS.straps_layer2}>
           <Sel value={config.straps_layer2 || ""} onChange={v => set("straps_layer2", v)} options={[
@@ -700,7 +703,7 @@ function ConfigPanel({ stageId, config, onChange }) {
       <Field label="Buffer Cell List (space-separated)" tip={TOOLTIPS.cts_buf_list}>
         <Inp value={config.cts_buf_list} onChange={v => set("cts_buf_list", v)} />
       </Field>
-      <div className="grid grid-cols-2 gap-3 border-t border-[#2a2a3a] pt-3">
+      <div className="grid grid-cols-2 gap-3 border-t border-pd-strong pt-3">
         <Field label="Hold Margin (ns)" tip={TOOLTIPS.hold_margin_placement}>
           <Inp type="number" value={config.hold_margin} onChange={v => set("hold_margin", v)} min={0} max={0.5} step={0.01} />
         </Field>
@@ -708,7 +711,7 @@ function ConfigPanel({ stageId, config, onChange }) {
           <Inp type="number" value={config.max_repair_util} onChange={v => set("max_repair_util", v)} min={50} max={95} step={1} />
         </Field>
       </div>
-      <div className="grid grid-cols-2 gap-3 border-t border-[#2a2a3a] pt-3">
+      <div className="grid grid-cols-2 gap-3 border-t border-pd-strong pt-3">
         <Field label="✓ WNS Margin (ns)" tip={TOOLTIPS.wns_margin_ns}>
           <Inp type="number" value={config.wns_margin_ns ?? ""} onChange={v => set("wns_margin_ns", isNaN(v) ? "" : v)} min={0} max={10} step={0.1} />
         </Field>
@@ -719,7 +722,7 @@ function ConfigPanel({ stageId, config, onChange }) {
   if (stageId === "spef") return (
     <div className="space-y-3">
       <LibCorner />
-      <p className="text-xs text-[#888896]">RC extraction reads actual routed wire shapes and produces a SPEF file. The timing stage loads this for sign-off accuracy.</p>
+      <p className="text-xs text-pd-muted">RC extraction reads actual routed wire shapes and produces a SPEF file. The timing stage loads this for sign-off accuracy.</p>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Max Segment Resistance (Ω)" tip={TOOLTIPS.max_res_spef}>
           <Inp type="number" value={config.max_res} onChange={v => set("max_res", v)} min={1} max={500} step={5} />
@@ -732,7 +735,7 @@ function ConfigPanel({ stageId, config, onChange }) {
   );
 
   if (stageId === "drc") return (
-    <p className="text-xs text-[#888896]">No configuration needed — DRC reads the routed DEF and exports GDS automatically.</p>
+    <p className="text-xs text-pd-muted">No configuration needed — DRC reads the routed DEF and exports GDS automatically.</p>
   );
 
   return null;
@@ -741,15 +744,15 @@ function ConfigPanel({ stageId, config, onChange }) {
 // ── Verification checks UI ────────────────────────────────────────────────────
 
 function CheckStatusIcon({ status }) {
-  if (status === "ok")      return <CheckCircle2 className="w-4 h-4 text-green-400 shrink-0 mt-0.5" />;
-  if (status === "warning") return <AlertCircle  className="w-4 h-4 text-yellow-400 shrink-0 mt-0.5" />;
-  if (status === "error")   return <AlertCircle  className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />;
-  return <Circle className="w-4 h-4 text-gray-500 shrink-0 mt-0.5" />;
+  if (status === "ok")      return <CheckCircle2 className="w-4 h-4 text-pd-ok shrink-0 mt-0.5" />;
+  if (status === "warning") return <AlertCircle  className="w-4 h-4 text-pd-warn shrink-0 mt-0.5" />;
+  if (status === "error")   return <AlertCircle  className="w-4 h-4 text-pd-err shrink-0 mt-0.5" />;
+  return <Circle className="w-4 h-4 text-pd-quiet shrink-0 mt-0.5" />;
 }
 
 const CHECK_BORDER_CLS = {
-  ok: "border-[#1e1e2e]", warning: "border-yellow-800",
-  error: "border-red-800", unset: "border-[#2a2a3a] border-dashed",
+  ok: "border-pd-line", warning: "border-pd-warn/40",
+  error: "border-pd-err/40", unset: "border-pd-strong border-dashed",
 };
 
 function ChecksPanel({ data, onOpenFix }) {
@@ -757,34 +760,34 @@ function ChecksPanel({ data, onOpenFix }) {
   return (
     <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2">
       {checks.length === 0 && (
-        <div className="text-xs text-[#888896]">No checks available for this stage yet — run the stage first.</div>
+        <div className="text-xs text-pd-muted">No checks available for this stage yet — run the stage first.</div>
       )}
       {checks.map(c => (
         <div key={c.id}
-          className={"bg-[#12121a] border rounded-lg p-3 flex items-start gap-3 " + (CHECK_BORDER_CLS[c.status] || "border-[#1e1e2e]")}>
+          className={"bg-pd-panel border rounded-lg p-3 flex items-start gap-3 " + (CHECK_BORDER_CLS[c.status] || "border-pd-line")}>
           <CheckStatusIcon status={c.status} />
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between gap-2">
               <span className="text-sm font-semibold">{c.label}</span>
-              <span className="font-mono text-xs text-[#8b5cf6] shrink-0">
+              <span className="font-mono text-xs text-pd-accent shrink-0">
                 {c.value ?? "—"}{c.value != null ? (c.unit || "") : ""}
               </span>
             </div>
-            <p className="text-xs text-[#888896] mt-0.5">{c.message}</p>
+            <p className="text-xs text-pd-muted mt-0.5">{c.message}</p>
           </div>
           {(c.status === "warning" || c.status === "error") && (
             <button onClick={() => onOpenFix(c)}
-              className="shrink-0 px-2.5 py-1 rounded text-xs font-semibold border border-[#8b5cf6] text-[#8b5cf6]
-                hover:bg-[#8b5cf6] hover:text-white transition-colors">
+              className="shrink-0 px-2.5 py-1 rounded text-xs font-semibold border border-pd-accent text-pd-accent
+                hover:bg-pd-accent hover:text-white transition-colors">
               Explain & Fix
             </button>
           )}
         </div>
       ))}
       {data?.guidance && (
-        <div className="bg-yellow-900 bg-opacity-20 border border-yellow-800 rounded-lg p-3">
-          <p className="text-xs font-semibold text-yellow-400 mb-1">No config-level fix — look upstream</p>
-          <p className="text-xs text-yellow-200">{data.guidance}</p>
+        <div className="bg-pd-warn/15 bg-opacity-20 border border-pd-warn/40 rounded-lg p-3">
+          <p className="text-xs font-semibold text-pd-warn mb-1">No config-level fix — look upstream</p>
+          <p className="text-xs text-pd-warn">{data.guidance}</p>
         </div>
       )}
     </div>
@@ -816,52 +819,52 @@ function ExplainFixDialog({ stageId, checkData, focusCheck, onApply, onApplyAndR
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-60 z-50 flex items-center justify-center p-6">
-      <div className="bg-[#12121a] border border-[#1e1e2e] rounded-xl w-[560px] max-h-[85vh] overflow-y-auto p-5 space-y-4">
+      <div className="bg-pd-panel border border-pd-line rounded-xl w-[560px] max-h-[85vh] overflow-y-auto p-5 space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold">Explain & Fix — {focusCheck?.label || stageId}</h2>
-          <button onClick={onClose} className="text-[#888896] hover:text-white text-lg leading-none">✕</button>
+          <button onClick={onClose} className="text-pd-muted hover:text-pd-ink text-lg leading-none">✕</button>
         </div>
 
         {/* AI explanation — the LLM explains, it never computes values */}
-        <div className="bg-[#0a0a0f] border border-[#2a2a3a] rounded-lg p-3">
-          <p className="text-xs font-semibold text-[#8b5cf6] mb-1.5">AI Explanation</p>
+        <div className="bg-pd-app border border-pd-strong rounded-lg p-3">
+          <p className="text-xs font-semibold text-pd-accent mb-1.5">AI Explanation</p>
           {loading
-            ? <div className="flex items-center gap-2 text-xs text-[#888896]"><Loader2 className="w-3.5 h-3.5 animate-spin" /> Analyzing checks…</div>
-            : <p className="text-xs text-[#e0e0e8] leading-relaxed">{explanation}</p>}
+            ? <div className="flex items-center gap-2 text-xs text-pd-muted"><Loader2 className="w-3.5 h-3.5 animate-spin" /> Analyzing checks…</div>
+            : <p className="text-xs text-pd-ink leading-relaxed">{explanation}</p>}
         </div>
 
         {/* Deterministic pre-computed fixes */}
         {fixes.length > 0 ? fixes.map((fix, i) => (
-          <div key={fix.id || i} className="bg-[#0d0d16] border border-[#2a2a3a] rounded-lg p-3 space-y-2">
+          <div key={fix.id || i} className="bg-pd-sunken border border-pd-strong rounded-lg p-3 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-sm font-semibold">{fix.label}</span>
-              <span className="font-mono text-xs text-[#888896]">{fix.stage} → {fix.field}</span>
+              <span className="font-mono text-xs text-pd-muted">{fix.stage} → {fix.field}</span>
             </div>
             <div className="flex items-center gap-3">
-              <span className="line-through font-mono text-sm text-[#888896]">{String(fix.current_value ?? "—")}</span>
-              <span className="text-[#8b5cf6]">→</span>
+              <span className="line-through font-mono text-sm text-pd-muted">{String(fix.current_value ?? "—")}</span>
+              <span className="text-pd-accent">→</span>
               <input
                 value={vals[i]}
                 onChange={e => setVals(p => p.map((v, j) => j === i ? e.target.value : v))}
-                className="flex-1 bg-[#0a0a0f] border border-[#8b5cf6] rounded px-2 py-1 text-sm font-mono text-[#e0e0e8] outline-none" />
+                className="flex-1 bg-pd-app border border-pd-accent rounded px-2 py-1 text-sm font-mono text-pd-ink outline-none" />
             </div>
-            <p className="text-xs text-[#888896]">{fix.reason}</p>
-            <p className="text-xs text-[#666672] font-mono leading-relaxed bg-[#0a0a0f] rounded p-2">{fix.context}</p>
+            <p className="text-xs text-pd-muted">{fix.reason}</p>
+            <p className="text-xs text-pd-quiet font-mono leading-relaxed bg-pd-app rounded p-2">{fix.context}</p>
             <div className="flex gap-2 pt-1">
               <button onClick={() => { onApply(fix, parseVal(fix, vals[i])); onClose(); }}
-                className="flex-1 py-1.5 rounded text-xs font-semibold border border-[#8b5cf6] text-[#8b5cf6]
-                  hover:bg-[#8b5cf6] hover:text-white transition-colors">
+                className="flex-1 py-1.5 rounded text-xs font-semibold border border-pd-accent text-pd-accent
+                  hover:bg-pd-accent hover:text-white transition-colors">
                 Apply
               </button>
               <button onClick={() => { const v = parseVal(fix, vals[i]); onClose(); onApplyAndRerun(fix, v, stageId); }}
-                className="flex-1 py-1.5 rounded text-xs font-semibold bg-[#8b5cf6] text-white hover:bg-[#a78bfa] transition-colors">
+                className="flex-1 py-1.5 rounded text-xs font-semibold bg-pd-accent text-white hover:bg-pd-accent-ink transition-colors">
                 Apply & Re-run {fix.stage !== stageId ? "from " + fix.stage : ""}
               </button>
             </div>
           </div>
         )) : (
-          <div className="bg-[#0d0d16] border border-[#2a2a3a] rounded-lg p-3">
-            <p className="text-xs text-[#888896]">
+          <div className="bg-pd-sunken border border-pd-strong rounded-lg p-3">
+            <p className="text-xs text-pd-muted">
               {checkData?.guidance ||
                 "No deterministic config fix is available for this check. See the explanation above."}
             </p>
@@ -892,8 +895,8 @@ function AIExplainer({ logs, stage, runId, config, verilogFiles, outputs }) {
       {dialog && <AIDialog title={"AI Error Analysis — " + stage} content={dialog} onClose={() => setDialog(null)} />}
       <button onClick={explain} disabled={loading}
         className="mt-2 flex items-center gap-2 px-3 py-1.5 rounded text-xs font-semibold
-          bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white
-          hover:from-[#a78bfa] hover:to-[#8b5cf6] transition-all
+          bg-gradient-to-r from-pd-accent to-pd-accent-ink text-white
+          hover:from-pd-accent-ink hover:to-pd-accent transition-all
           disabled:opacity-50 disabled:cursor-not-allowed w-full justify-center">
         {loading ? <><Loader2 className="w-3 h-3 animate-spin" /> Analyzing…</> : "✦ Explain this error with AI"}
       </button>
@@ -928,15 +931,15 @@ function QoRAdvisor({ logs, stage, runId, config, verilogFiles, outputs }) {
       <div className="mt-2 space-y-1.5">
         <button onClick={() => analyze("qor")} disabled={loadingQor || loadingOpt}
           className="flex items-center gap-1.5 px-2 py-1.5 rounded text-xs font-semibold
-            bg-gradient-to-r from-[#059669] to-[#047857] text-white
-            hover:from-[#10b981] hover:to-[#059669] transition-all
+            bg-gradient-to-r from-pd-ok to-pd-ok text-pd-ink
+            hover:from-pd-ok hover:to-pd-ok transition-all
             disabled:opacity-50 disabled:cursor-not-allowed w-full justify-center">
           {loadingQor ? <><Loader2 className="w-3 h-3 animate-spin" /> Analyzing…</> : "✦ QoR Advisor"}
         </button>
         <button onClick={() => analyze("optimize")} disabled={loadingQor || loadingOpt}
           className="flex items-center gap-1.5 px-2 py-1.5 rounded text-xs font-semibold
-            bg-gradient-to-r from-[#d97706] to-[#b45309] text-white
-            hover:from-[#f59e0b] hover:to-[#d97706] transition-all
+            bg-gradient-to-r from-pd-warn to-pd-warn text-pd-ink
+            hover:from-pd-warn hover:to-pd-warn transition-all
             disabled:opacity-50 disabled:cursor-not-allowed w-full justify-center">
           {loadingOpt ? <><Loader2 className="w-3 h-3 animate-spin" /> Analyzing…</> : "✦ Optimize Guide"}
         </button>
@@ -976,36 +979,36 @@ function RunHistory({ onRestore, onClose }) {
   const stageColor = (stages, id) => {
     if (stages.completed_stages?.includes(id)) return "bg-green-500";
     if (stages.failed_stages?.includes(id))    return "bg-red-500";
-    return "bg-[#2a2a3a]";
+    return "bg-pd-strong";
   };
 
   const STAGE_IDS = ["synthesis","floorplan","pdn","placement","cts","routing","spef","timing","drc"];
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-6">
-      <div className="bg-[#12121a] border border-[#1e1e2e] rounded-xl w-full max-w-3xl flex flex-col max-h-[80vh]">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[#1e1e2e]">
-          <p className="font-semibold text-sm text-white">Run History</p>
-          <button onClick={onClose} className="text-[#888896] hover:text-white text-lg">✕</button>
+      <div className="bg-pd-panel border border-pd-line rounded-xl w-full max-w-3xl flex flex-col max-h-[80vh]">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-pd-line">
+          <p className="font-semibold text-sm text-pd-ink">Run History</p>
+          <button onClick={onClose} className="text-pd-muted hover:text-pd-ink text-lg">✕</button>
         </div>
 
         <div className="overflow-y-auto flex-1">
-          {loading && <p className="text-center text-[#888896] text-sm p-8">Loading runs…</p>}
+          {loading && <p className="text-center text-pd-muted text-sm p-8">Loading runs…</p>}
           {!loading && runs.length === 0 && (
             <div className="text-center p-8 space-y-1">
-              <p className="text-[#888896] text-sm">No previous runs found.</p>
-              <p className="text-[#888896] text-xs">Make sure the PD tools container is running.</p>
-              <p className="text-[#888896] text-xs">Runs persist under this checkout's pdtools/work directory.</p>
+              <p className="text-pd-muted text-sm">No previous runs found.</p>
+              <p className="text-pd-muted text-xs">Make sure the PD tools container is running.</p>
+              <p className="text-pd-muted text-xs">Runs persist under this checkout's pdtools/work directory.</p>
             </div>
           )}
           {!loading && runs.map(run => (
-            <div key={run.run_id} className="px-5 py-4 border-b border-[#1e1e2e] hover:bg-[#1a1a25]">
+            <div key={run.run_id} className="px-5 py-4 border-b border-pd-line hover:bg-pd-raised">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1">
-                    <span className="font-mono text-xs text-[#8b5cf6] font-semibold">{run.run_id}</span>
-                    <span className="text-xs text-[#888896]">{run.design}</span>
-                    <span className="text-xs text-[#888896]">{run.created ? new Date(run.created).toLocaleString() : ""}</span>
+                    <span className="font-mono text-xs text-pd-accent font-semibold">{run.run_id}</span>
+                    <span className="text-xs text-pd-muted">{run.design}</span>
+                    <span className="text-xs text-pd-muted">{run.created ? new Date(run.created).toLocaleString() : ""}</span>
                   </div>
 
                   {/* Stage progress dots */}
@@ -1014,14 +1017,14 @@ function RunHistory({ onRestore, onClose }) {
                       <div key={id} title={id}
                         className={"w-2 h-2 rounded-full " + stageColor(run, id)} />
                     ))}
-                    <span className="text-xs text-[#888896] ml-1">
+                    <span className="text-xs text-pd-muted ml-1">
                       {run.stage_count}/9 stages
                     </span>
                   </div>
 
                   {/* Metrics */}
-                  <div className="flex items-center gap-4 text-xs text-[#888896]">
-                    {run.wns_ns   && <span>WNS: <span className="text-green-400">{run.wns_ns}ns</span></span>}
+                  <div className="flex items-center gap-4 text-xs text-pd-muted">
+                    {run.wns_ns   && <span>WNS: <span className="text-pd-ok">{run.wns_ns}ns</span></span>}
                     {run.power_w  && <span>Power: <span className="text-blue-400">{parseFloat(run.power_w).toExponential(2)}W</span></span>}
                     <span>Lib: {run.cell_lib?.replace("sky130_fd_sc_", "") || "—"}</span>
                     <span>Corner: {run.corner?.toUpperCase() || "—"}</span>
@@ -1030,12 +1033,12 @@ function RunHistory({ onRestore, onClose }) {
 
                 <div className="flex items-center gap-2 shrink-0">
                   <button onClick={() => onRestore(run.run_id)}
-                    className="px-3 py-1.5 rounded text-xs font-semibold bg-[#8b5cf6] text-white hover:bg-[#a78bfa] transition-colors">
+                    className="px-3 py-1.5 rounded text-xs font-semibold bg-pd-accent text-white hover:bg-pd-accent-ink transition-colors">
                     Resume
                   </button>
                   <button onClick={() => downloadZip(run.run_id)}
                     disabled={dlState[run.run_id] === "downloading"}
-                    className="px-3 py-1.5 rounded text-xs font-semibold border border-[#2a2a3a] text-[#888896] hover:text-white hover:border-[#8b5cf6] transition-colors disabled:opacity-50">
+                    className="px-3 py-1.5 rounded text-xs font-semibold border border-pd-strong text-pd-muted hover:text-pd-ink hover:border-pd-accent transition-colors disabled:opacity-50">
                     {dlState[run.run_id] === "downloading" ? "…"
                       : dlState[run.run_id] === "done" ? "✓"
                       : <Download className="w-3 h-3" />}
@@ -1119,7 +1122,7 @@ function TimingPathViewer({ logs }) {
   const path      = activeTab === "setup" ? setupPath : holdPath;
 
   if (!setupPath && !holdPath) return (
-    <div className="flex-1 flex items-center justify-center text-[#888896] text-sm">
+    <div className="flex-1 flex items-center justify-center text-pd-muted text-sm">
       No timing paths found. Run Timing Analysis first.
     </div>
   );
@@ -1127,15 +1130,15 @@ function TimingPathViewer({ logs }) {
   const maxDelay = path ? Math.max(...path.steps.map(s => s.delay)) : 1;
 
   return (
-    <div className="flex-1 flex flex-col overflow-hidden bg-[#050508]">
+    <div className="flex-1 flex flex-col overflow-hidden bg-pd-sunken">
       {/* Tab bar */}
-      <div className="flex items-center gap-1 px-4 py-2 border-b border-[#1e1e2e] shrink-0">
+      <div className="flex items-center gap-1 px-4 py-2 border-b border-pd-line shrink-0">
         {setupPath && (
           <button onClick={() => setActiveTab("setup")}
             className={"px-3 py-1 rounded text-xs font-semibold transition-colors " +
-              (activeTab === "setup" ? "bg-[#8b5cf6] text-white" : "text-[#888896] hover:text-white")}>
+              (activeTab === "setup" ? "bg-pd-accent text-white" : "text-pd-muted hover:text-white")}>
             Setup (max)
-            {setupPath && <span className={" ml-1.5 px-1.5 py-0.5 rounded text-xs " + (setupPath.violated ? "bg-red-700 text-red-100" : "bg-green-700 text-green-100")}>
+            {setupPath && <span className={" ml-1.5 px-1.5 py-0.5 rounded text-xs " + (setupPath.violated ? "bg-red-700 text-pd-err" : "bg-green-700 text-pd-ok")}>
               {setupPath.violated ? "VIOLATED" : "MET " + setupPath.slack?.toFixed(2) + "ns"}
             </span>}
           </button>
@@ -1143,16 +1146,16 @@ function TimingPathViewer({ logs }) {
         {holdPath && (
           <button onClick={() => setActiveTab("hold")}
             className={"px-3 py-1 rounded text-xs font-semibold transition-colors " +
-              (activeTab === "hold" ? "bg-[#8b5cf6] text-white" : "text-[#888896] hover:text-white")}>
+              (activeTab === "hold" ? "bg-pd-accent text-white" : "text-pd-muted hover:text-white")}>
             Hold (min)
-            {holdPath && <span className={" ml-1.5 px-1.5 py-0.5 rounded text-xs " + (holdPath.violated ? "bg-red-700 text-red-100" : "bg-green-700 text-green-100")}>
+            {holdPath && <span className={" ml-1.5 px-1.5 py-0.5 rounded text-xs " + (holdPath.violated ? "bg-red-700 text-pd-err" : "bg-green-700 text-pd-ok")}>
               {holdPath.violated ? "VIOLATED" : "MET " + holdPath.slack?.toFixed(2) + "ns"}
             </span>}
           </button>
         )}
         <div className="flex-1" />
         {path && (
-          <div className="text-xs text-[#888896]">
+          <div className="text-xs text-pd-muted">
             {path.startpoint} → {path.endpoint}
           </div>
         )}
@@ -1162,24 +1165,24 @@ function TimingPathViewer({ logs }) {
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-2">
           {/* Summary bar */}
           <div className="grid grid-cols-3 gap-3 mb-4">
-            <div className="bg-[#12121a] border border-[#1e1e2e] rounded-lg p-3 text-center">
-              <p className="text-xs text-[#888896] mb-1">Arrival Time</p>
-              <p className="text-lg font-mono font-bold text-[#e0e0e8]">{path.arrival?.toFixed(2)}ns</p>
+            <div className="bg-pd-panel border border-pd-line rounded-lg p-3 text-center">
+              <p className="text-xs text-pd-muted mb-1">Arrival Time</p>
+              <p className="text-lg font-mono font-bold text-pd-ink">{path.arrival?.toFixed(2)}ns</p>
             </div>
-            <div className="bg-[#12121a] border border-[#1e1e2e] rounded-lg p-3 text-center">
-              <p className="text-xs text-[#888896] mb-1">Required Time</p>
-              <p className="text-lg font-mono font-bold text-[#e0e0e8]">{path.required?.toFixed(2)}ns</p>
+            <div className="bg-pd-panel border border-pd-line rounded-lg p-3 text-center">
+              <p className="text-xs text-pd-muted mb-1">Required Time</p>
+              <p className="text-lg font-mono font-bold text-pd-ink">{path.required?.toFixed(2)}ns</p>
             </div>
-            <div className={"bg-[#12121a] border rounded-lg p-3 text-center " + (path.violated ? "border-red-700" : "border-green-700")}>
-              <p className="text-xs text-[#888896] mb-1">Slack</p>
-              <p className={"text-lg font-mono font-bold " + (path.violated ? "text-red-400" : "text-green-400")}>
+            <div className={"bg-pd-panel border rounded-lg p-3 text-center " + (path.violated ? "border-pd-err/40" : "border-pd-ok/40")}>
+              <p className="text-xs text-pd-muted mb-1">Slack</p>
+              <p className={"text-lg font-mono font-bold " + (path.violated ? "text-pd-err" : "text-pd-ok")}>
                 {path.slack?.toFixed(2)}ns
               </p>
             </div>
           </div>
 
           {/* Critical path chain */}
-          <p className="text-xs font-semibold text-[#888896] uppercase tracking-wider mb-2">Critical Path</p>
+          <p className="text-xs font-semibold text-pd-muted uppercase tracking-wider mb-2">Critical Path</p>
           {path.steps.map((step, i) => {
             const pct     = maxDelay > 0 ? (step.delay / maxDelay) * 100 : 0;
             const isWorst = step.delay === maxDelay && maxDelay > 0;
@@ -1189,34 +1192,34 @@ function TimingPathViewer({ logs }) {
             return (
               <div key={i} className={"rounded-lg border p-3 " +
                 (isWorst ? "border-orange-600 bg-orange-900 bg-opacity-10" :
-                 isFF    ? "border-[#8b5cf6] bg-[#8b5cf6] bg-opacity-5" :
-                 isInput ? "border-[#2a2a3a] bg-[#0d0d16]" :
-                 "border-[#1e1e2e] bg-[#12121a]")}>
+                 isFF    ? "border-pd-accent bg-pd-accent bg-opacity-5" :
+                 isInput ? "border-pd-strong bg-pd-sunken" :
+                 "border-pd-line bg-pd-panel")}>
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-2">
                     <span className={"text-xs px-1.5 py-0.5 rounded font-mono " +
-                      (isFF ? "bg-[#8b5cf6] bg-opacity-20 text-[#8b5cf6]" :
+                      (isFF ? "bg-pd-accent bg-opacity-20 text-pd-accent" :
                        isInput ? "bg-blue-900 bg-opacity-30 text-blue-400" :
-                       "bg-[#1e1e2e] text-[#888896]")}>
+                       "bg-pd-line text-pd-muted")}>
                       {isFF ? "FF" : isInput ? "IN" : "COMB"}
                     </span>
-                    <span className="text-sm font-mono text-[#e0e0e8] font-semibold">{step.name}</span>
-                    <span className="text-xs text-[#888896]">{cellShortName(step.cellType)}</span>
-                    {isWorst && <span className="text-xs text-orange-400 font-semibold">← worst</span>}
+                    <span className="text-sm font-mono text-pd-ink font-semibold">{step.name}</span>
+                    <span className="text-xs text-pd-muted">{cellShortName(step.cellType)}</span>
+                    {isWorst && <span className="text-xs text-pd-warn font-semibold">← worst</span>}
                   </div>
                   <div className="text-right">
                     <span className={"text-sm font-mono font-bold " +
-                      (step.delay > 0.15 ? "text-orange-400" : step.delay > 0.05 ? "text-yellow-400" : "text-[#888896]")}>
+                      (step.delay > 0.15 ? "text-pd-warn" : step.delay > 0.05 ? "text-pd-warn" : "text-pd-muted")}>
                       +{step.delay.toFixed(2)}ns
                     </span>
-                    <span className="text-xs text-[#888896] ml-2">@ {step.time.toFixed(2)}ns</span>
+                    <span className="text-xs text-pd-muted ml-2">@ {step.time.toFixed(2)}ns</span>
                   </div>
                 </div>
                 {/* Delay bar */}
                 {step.delay > 0 && (
-                  <div className="h-1 bg-[#1e1e2e] rounded-full overflow-hidden">
+                  <div className="h-1 bg-pd-line rounded-full overflow-hidden">
                     <div className={"h-full rounded-full transition-all " +
-                      (isWorst ? "bg-orange-500" : step.delay > 0.1 ? "bg-yellow-500" : "bg-[#8b5cf6]")}
+                      (isWorst ? "bg-orange-500" : step.delay > 0.1 ? "bg-yellow-500" : "bg-pd-accent")}
                       style={{ width: pct + "%" }} />
                   </div>
                 )}
@@ -1236,8 +1239,8 @@ function MultiCornerPanel({ runId, configs }) {
 
   const corners = [
     { id: "tt", label: "TT",  desc: "25°C 1.80V",  color: "text-blue-400",   bg: "bg-blue-900"  },
-    { id: "ss", label: "SS",  desc: "100°C 1.60V", color: "text-yellow-400", bg: "bg-yellow-900"},
-    { id: "ff", label: "FF",  desc: "-40°C 1.95V", color: "text-green-400",  bg: "bg-green-900" },
+    { id: "ss", label: "SS",  desc: "100°C 1.60V", color: "text-pd-warn", bg: "bg-pd-warn/15"},
+    { id: "ff", label: "FF",  desc: "-40°C 1.95V", color: "text-pd-ok",  bg: "bg-pd-ok/15" },
   ];
 
   const runAllCorners = async () => {
@@ -1304,14 +1307,14 @@ function MultiCornerPanel({ runId, configs }) {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="px-4 py-3 border-b border-[#1e1e2e] flex items-center justify-between shrink-0">
+      <div className="px-4 py-3 border-b border-pd-line flex items-center justify-between shrink-0">
         <div>
-          <p className="text-sm font-semibold text-[#e0e0e8]">Multi-Corner Timing</p>
-          <p className="text-xs text-[#888896]">Runs timing at SS / TT / FF simultaneously</p>
+          <p className="text-sm font-semibold text-pd-ink">Multi-Corner Timing</p>
+          <p className="text-xs text-pd-muted">Runs timing at SS / TT / FF simultaneously</p>
         </div>
         <button onClick={runAllCorners} disabled={loading || !runId}
           className="flex items-center gap-2 px-4 py-2 rounded font-semibold text-sm
-            bg-[#8b5cf6] text-white hover:bg-[#a78bfa] transition-colors
+            bg-pd-accent text-white hover:bg-pd-accent-ink transition-colors
             disabled:opacity-50 disabled:cursor-not-allowed">
           {loading
             ? <><Loader2 className="w-4 h-4 animate-spin" /> Running corners…</>
@@ -1321,7 +1324,7 @@ function MultiCornerPanel({ runId, configs }) {
 
       <div className="flex-1 overflow-y-auto p-4">
         {!results && !loading && (
-          <div className="flex flex-col items-center justify-center h-full text-[#888896] gap-3">
+          <div className="flex flex-col items-center justify-center h-full text-pd-muted gap-3">
             <p className="text-sm">Click "Run All Corners" to analyze timing across all PVT corners.</p>
             <p className="text-xs">Runs SS (worst), TT (typical), FF (best) sequentially.</p>
           </div>
@@ -1329,24 +1332,24 @@ function MultiCornerPanel({ runId, configs }) {
 
         {loading && (
           <div className="flex flex-col items-center justify-center h-full gap-4">
-            <Loader2 className="w-8 h-8 text-[#8b5cf6] animate-spin" />
-            <p className="text-sm text-[#888896]">Running timing analysis across 3 corners…</p>
+            <Loader2 className="w-8 h-8 text-pd-accent animate-spin" />
+            <p className="text-sm text-pd-muted">Running timing analysis across 3 corners…</p>
           </div>
         )}
 
         {results && (
           <div className="space-y-4">
             {/* Summary table */}
-            <div className="bg-[#12121a] border border-[#1e1e2e] rounded-lg overflow-hidden">
+            <div className="bg-pd-panel border border-pd-line rounded-lg overflow-hidden">
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="border-b border-[#1e1e2e]">
-                    <th className="text-left px-4 py-2 text-[#888896] font-semibold">Corner</th>
-                    <th className="text-right px-4 py-2 text-[#888896] font-semibold">WNS</th>
-                    <th className="text-right px-4 py-2 text-[#888896] font-semibold">TNS</th>
-                    <th className="text-right px-4 py-2 text-[#888896] font-semibold">Slack</th>
-                    <th className="text-right px-4 py-2 text-[#888896] font-semibold">Power</th>
-                    <th className="text-right px-4 py-2 text-[#888896] font-semibold">Status</th>
+                  <tr className="border-b border-pd-line">
+                    <th className="text-left px-4 py-2 text-pd-muted font-semibold">Corner</th>
+                    <th className="text-right px-4 py-2 text-pd-muted font-semibold">WNS</th>
+                    <th className="text-right px-4 py-2 text-pd-muted font-semibold">TNS</th>
+                    <th className="text-right px-4 py-2 text-pd-muted font-semibold">Slack</th>
+                    <th className="text-right px-4 py-2 text-pd-muted font-semibold">Power</th>
+                    <th className="text-right px-4 py-2 text-pd-muted font-semibold">Status</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1354,35 +1357,35 @@ function MultiCornerPanel({ runId, configs }) {
                     const r = results[corner.id];
                     if (!r) return null;
                     if (r.error) return (
-                      <tr key={corner.id} className="border-b border-[#1e1e2e]">
+                      <tr key={corner.id} className="border-b border-pd-line">
                         <td className="px-4 py-3">
                           <span className={corner.color + " font-mono font-bold"}>{corner.label}</span>
-                          <span className="text-[#888896] ml-2">{corner.desc}</span>
+                          <span className="text-pd-muted ml-2">{corner.desc}</span>
                         </td>
-                        <td colSpan={5} className="px-4 py-3 text-red-400 text-right">{r.error}</td>
+                        <td colSpan={5} className="px-4 py-3 text-pd-err text-right">{r.error}</td>
                       </tr>
                     );
                     return (
-                      <tr key={corner.id} className="border-b border-[#1e1e2e]">
+                      <tr key={corner.id} className="border-b border-pd-line">
                         <td className="px-4 py-3">
                           <span className={corner.color + " font-mono font-bold"}>{corner.label}</span>
-                          <span className="text-[#888896] ml-2">{corner.desc}</span>
+                          <span className="text-pd-muted ml-2">{corner.desc}</span>
                         </td>
-                        <td className={"px-4 py-3 text-right font-mono " + (r.wns < 0 ? "text-red-400" : "text-[#e0e0e8]")}>
+                        <td className={"px-4 py-3 text-right font-mono " + (r.wns < 0 ? "text-pd-err" : "text-pd-ink")}>
                           {fmt(r.wns)}
                         </td>
-                        <td className={"px-4 py-3 text-right font-mono " + (r.tns < 0 ? "text-red-400" : "text-[#e0e0e8]")}>
+                        <td className={"px-4 py-3 text-right font-mono " + (r.tns < 0 ? "text-pd-err" : "text-pd-ink")}>
                           {fmt(r.tns)}
                         </td>
-                        <td className={"px-4 py-3 text-right font-mono " + (r.slack != null && r.slack >= 0 ? "text-green-400" : "text-red-400")}>
+                        <td className={"px-4 py-3 text-right font-mono " + (r.slack != null && r.slack >= 0 ? "text-pd-ok" : "text-pd-err")}>
                           {fmt(r.slack)}
                         </td>
-                        <td className="px-4 py-3 text-right font-mono text-[#888896]">
+                        <td className="px-4 py-3 text-right font-mono text-pd-muted">
                           {r.power ? parseFloat(r.power).toExponential(2) + "W" : "—"}
                         </td>
                         <td className="px-4 py-3 text-right">
                           <span className={"px-2 py-0.5 rounded text-xs font-semibold " +
-                            (r.passed ? "bg-green-700 text-green-100" : "bg-red-700 text-red-100")}>
+                            (r.passed ? "bg-green-700 text-pd-ok" : "bg-red-700 text-pd-err")}>
                             {r.passed ? "MET" : "VIOLATED"}
                           </span>
                         </td>
@@ -1405,19 +1408,19 @@ function MultiCornerPanel({ runId, configs }) {
               const wr = results[worstCorner.id];
               return (
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="bg-red-900 bg-opacity-20 border border-red-800 rounded-lg p-3">
-                    <p className="text-xs font-semibold text-red-400 mb-1">Worst Corner — {worstCorner.label}</p>
-                    <p className="text-xs text-red-300">
+                  <div className="bg-pd-err/15 bg-opacity-20 border border-pd-err/40 rounded-lg p-3">
+                    <p className="text-xs font-semibold text-pd-err mb-1">Worst Corner — {worstCorner.label}</p>
+                    <p className="text-xs text-pd-err">
                       Slack: {fmt(wr.slack)} — {wr.passed ? "passes but tightest" : "VIOLATED — sign-off risk"}
                     </p>
-                    <p className="text-xs text-[#888896] mt-1">Use SS corner for setup sign-off</p>
+                    <p className="text-xs text-pd-muted mt-1">Use SS corner for setup sign-off</p>
                   </div>
-                  <div className="bg-green-900 bg-opacity-20 border border-green-800 rounded-lg p-3">
-                    <p className="text-xs font-semibold text-green-400 mb-1">Best Corner — {bestCorner.label}</p>
-                    <p className="text-xs text-green-300">
+                  <div className="bg-pd-ok/15 bg-opacity-20 border border-pd-ok/40 rounded-lg p-3">
+                    <p className="text-xs font-semibold text-pd-ok mb-1">Best Corner — {bestCorner.label}</p>
+                    <p className="text-xs text-pd-ok">
                       Slack: {fmt(results[bestCorner.id].slack)}
                     </p>
-                    <p className="text-xs text-[#888896] mt-1">Use FF corner for hold sign-off</p>
+                    <p className="text-xs text-pd-muted mt-1">Use FF corner for hold sign-off</p>
                   </div>
                 </div>
               );
@@ -1492,21 +1495,21 @@ function DRCPanel({ logs, runId, configs, verilogFiles, outputs }) {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-[#050508]">
+    <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-pd-sunken">
       {/* Status banner */}
       <div className={"rounded-lg border p-4 " +
-        (drc.isClean   ? "bg-green-900 bg-opacity-15 border-green-800" :
-         drc.totalViol > 0 ? "bg-red-900 bg-opacity-15 border-red-800" :
-         "bg-[#12121a] border-[#1e1e2e]")}>
+        (drc.isClean   ? "bg-pd-ok/15 bg-opacity-15 border-pd-ok/40" :
+         drc.totalViol > 0 ? "bg-pd-err/15 bg-opacity-15 border-pd-err/40" :
+         "bg-pd-panel border-pd-line")}>
         <div className="flex items-center justify-between">
           <div>
             <p className={"text-sm font-bold " +
-              (drc.isClean ? "text-green-400" : drc.totalViol > 0 ? "text-red-400" : "text-[#e0e0e8]")}>
+              (drc.isClean ? "text-pd-ok" : drc.totalViol > 0 ? "text-pd-err" : "text-pd-ink")}>
               {drc.isClean   ? "✓ DRC Clean — No violations" :
                drc.totalViol > 0 ? "✗ " + drc.totalViol + " DRC violations found" :
                "DRC results pending — run DRC + GDS stage"}
             </p>
-            <p className="text-xs text-[#888896] mt-1">
+            <p className="text-xs text-pd-muted mt-1">
               {drc.isClean   ? "Design passes all Sky130HD design rules — ready for tapeout" :
                drc.totalViol > 0 ? "Fix violations before tapeout" : ""}
             </p>
@@ -1514,8 +1517,8 @@ function DRCPanel({ logs, runId, configs, verilogFiles, outputs }) {
           {(drc.totalViol > 0 || drc.hasRoutingViols) && (
             <button onClick={explainWithAI} disabled={loading}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold
-                bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white
-                hover:from-[#a78bfa] transition-all disabled:opacity-50 shrink-0 ml-3">
+                bg-gradient-to-r from-pd-accent to-pd-accent-ink text-white
+                hover:from-pd-accent-ink transition-all disabled:opacity-50 shrink-0 ml-3">
               {loading ? <><Loader2 className="w-3 h-3 animate-spin" /> Analyzing…</> : "✦ Explain with AI"}
             </button>
           )}
@@ -1525,19 +1528,19 @@ function DRCPanel({ logs, runId, configs, verilogFiles, outputs }) {
       {/* Violations breakdown */}
       {drc.violations.length > 0 && (
         <div className="space-y-2">
-          <p className="text-xs font-semibold text-[#888896] uppercase tracking-wider">Violations by Type</p>
+          <p className="text-xs font-semibold text-pd-muted uppercase tracking-wider">Violations by Type</p>
           {drc.violations.map((v, i) => {
             const exp = getDRCExplanation(v.type);
             return (
-              <div key={i} className="bg-[#12121a] border border-[#1e1e2e] rounded-lg p-3">
+              <div key={i} className="bg-pd-panel border border-pd-line rounded-lg p-3">
                 <div className="flex items-center gap-2 mb-1">
-                  <span className="bg-red-700 text-red-100 text-xs font-mono px-1.5 py-0.5 rounded font-bold">
+                  <span className="bg-red-700 text-pd-err text-xs font-mono px-1.5 py-0.5 rounded font-bold">
                     {v.count}×
                   </span>
-                  <span className="text-sm font-semibold text-[#e0e0e8]">{v.type}</span>
+                  <span className="text-sm font-semibold text-pd-ink">{v.type}</span>
                 </div>
-                <p className="text-xs text-[#888896] mb-1">{exp.short}</p>
-                <p className="text-xs text-[#8b5cf6]">↳ Fix: {exp.fix}</p>
+                <p className="text-xs text-pd-muted mb-1">{exp.short}</p>
+                <p className="text-xs text-pd-accent">↳ Fix: {exp.fix}</p>
               </div>
             );
           })}
@@ -1547,15 +1550,15 @@ function DRCPanel({ logs, runId, configs, verilogFiles, outputs }) {
       {/* Routing violations from DRT */}
       {drc.hasRoutingViols && (
         <div className="space-y-2">
-          <p className="text-xs font-semibold text-[#888896] uppercase tracking-wider">
+          <p className="text-xs font-semibold text-pd-muted uppercase tracking-wider">
             Routing DRC Violations {drc.violations.length === 0 ? "(from router)" : "(additional)"}
           </p>
           {drc.routeViolLines.map((line, i) => (
-            <div key={i} className="bg-[#12121a] border border-[#1e1e2e] rounded px-3 py-2">
-              <p className="text-xs font-mono text-[#e0e0e8]">{line.trim()}</p>
+            <div key={i} className="bg-pd-panel border border-pd-line rounded px-3 py-2">
+              <p className="text-xs font-mono text-pd-ink">{line.trim()}</p>
             </div>
           ))}
-          <p className="text-xs text-[#8b5cf6]">
+          <p className="text-xs text-pd-accent">
             ↳ Fix: Reduce Placement Density or increase Congestion Iterations in Routing Config
           </p>
         </div>
@@ -1563,7 +1566,7 @@ function DRCPanel({ logs, runId, configs, verilogFiles, outputs }) {
 
       {/* AI Explanation */}
       {aiExplain && (
-        <div className="bg-[#0d0d1a] border border-[#4c1d95] rounded-lg p-4 text-xs text-[#c0c0d0] leading-relaxed whitespace-pre-wrap">
+        <div className="bg-pd-sunken border border-pd-wash rounded-lg p-4 text-xs text-pd-ink leading-relaxed whitespace-pre-wrap">
           {aiExplain}
         </div>
       )}
@@ -1662,26 +1665,26 @@ function PDChatAssistant({ runId, configs, verilogFiles, outputs, stages }) {
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#050508]">
+    <div className="flex flex-col h-full bg-pd-sunken">
       {/* Messages */}
       <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
         {messages.map((msg, i) => (
           <div key={i} className={"flex " + (msg.role === "user" ? "justify-end" : "justify-start")}>
             <div className={"max-w-[85%] rounded-xl px-3 py-2 text-xs leading-relaxed " +
               (msg.role === "user"
-                ? "bg-[#8b5cf6] text-white rounded-br-none"
-                : "bg-[#1a1a25] border border-[#2a2a3a] text-[#c0c0d0] rounded-bl-none")}>
+                ? "bg-pd-accent text-white rounded-br-none"
+                : "bg-pd-raised border border-pd-strong text-pd-ink rounded-bl-none")}>
               <p className="whitespace-pre-wrap">{msg.text}</p>
             </div>
           </div>
         ))}
         {loading && (
           <div className="flex justify-start">
-            <div className="bg-[#1a1a25] border border-[#2a2a3a] rounded-xl rounded-bl-none px-3 py-2">
+            <div className="bg-pd-raised border border-pd-strong rounded-xl rounded-bl-none px-3 py-2">
               <div className="flex gap-1 items-center">
-                <div className="w-1.5 h-1.5 rounded-full bg-[#8b5cf6] animate-bounce" style={{animationDelay:"0ms"}} />
-                <div className="w-1.5 h-1.5 rounded-full bg-[#8b5cf6] animate-bounce" style={{animationDelay:"150ms"}} />
-                <div className="w-1.5 h-1.5 rounded-full bg-[#8b5cf6] animate-bounce" style={{animationDelay:"300ms"}} />
+                <div className="w-1.5 h-1.5 rounded-full bg-pd-accent animate-bounce" style={{animationDelay:"0ms"}} />
+                <div className="w-1.5 h-1.5 rounded-full bg-pd-accent animate-bounce" style={{animationDelay:"150ms"}} />
+                <div className="w-1.5 h-1.5 rounded-full bg-pd-accent animate-bounce" style={{animationDelay:"300ms"}} />
               </div>
             </div>
           </div>
@@ -1690,22 +1693,22 @@ function PDChatAssistant({ runId, configs, verilogFiles, outputs, stages }) {
       </div>
 
       {/* Input */}
-      <div className="px-3 py-3 border-t border-[#1e1e2e] shrink-0">
+      <div className="px-3 py-3 border-t border-pd-line shrink-0">
         <div className="flex gap-2">
           <input
             value={input}
             onChange={e => setInput(e.target.value)}
             onKeyDown={e => e.key === "Enter" && !e.shiftKey && sendMessage()}
             placeholder="Ask about timing, area, power, routing..."
-            className="flex-1 bg-[#0a0a0f] border border-[#2a2a3a] rounded-lg px-3 py-2 text-xs text-[#e0e0e8] placeholder-[#888896] focus:border-[#8b5cf6] outline-none"
+            className="flex-1 bg-pd-app border border-pd-strong rounded-lg px-3 py-2 text-xs text-pd-ink placeholder-pd-muted focus:border-pd-accent outline-none"
           />
           <button onClick={sendMessage} disabled={loading || !input.trim()}
-            className="px-3 py-2 rounded-lg bg-[#8b5cf6] text-white text-xs font-semibold
-              hover:bg-[#a78bfa] transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+            className="px-3 py-2 rounded-lg bg-pd-accent text-white text-xs font-semibold
+              hover:bg-pd-accent-ink transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
             Send
           </button>
         </div>
-        <p className="text-xs text-[#888896] mt-1.5 text-center">1 credit per message · Context: {Object.keys(outputs || {}).filter(k => (outputs[k]||[]).length > 0).length} stages</p>
+        <p className="text-xs text-pd-muted mt-1.5 text-center">1 credit per message · Context: {Object.keys(outputs || {}).filter(k => (outputs[k]||[]).length > 0).length} stages</p>
       </div>
     </div>
   );
@@ -1827,8 +1830,8 @@ function TimingClosureAdvisor({ logs, runId, configs, setConfigs, verilogFiles, 
           disabled={phase === "analyzing"}
           className={"mt-2 w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-all border " +
             (phase === "analyzing"
-              ? "bg-[#1a1a25] border-[#2a2a3a] text-[#888896] cursor-not-allowed"
-              : "bg-gradient-to-r from-red-700 to-red-900 text-white hover:from-red-600 hover:to-red-800 border-red-700")}>
+              ? "bg-pd-raised border-pd-strong text-pd-muted cursor-not-allowed"
+              : "bg-gradient-to-r from-red-700 to-red-900 text-white hover:from-red-600 hover:to-red-800 border-pd-err/40")}>
           {phase === "analyzing"
             ? <><Loader2 className="w-3 h-3 animate-spin" /> Analyzing…</>
             : <>⚡ Fix Timing — WNS {wns !== null ? wns.toFixed(2) : "?"}ns</>}
@@ -1838,23 +1841,23 @@ function TimingClosureAdvisor({ logs, runId, configs, setConfigs, verilogFiles, 
       {/* Modal */}
       {showModal && (phase === "plan" || phase === "running" || phase === "done") && (
         <div className="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-6">
-          <div className="bg-[#12121a] border border-[#8b5cf6] rounded-xl w-full max-w-xl flex flex-col max-h-[85vh]">
+          <div className="bg-pd-panel border border-pd-accent rounded-xl w-full max-w-xl flex flex-col max-h-[85vh]">
 
             {/* Header */}
-            <div className="flex items-center justify-between px-5 py-4 border-b border-[#1e1e2e] shrink-0">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-pd-line shrink-0">
               <div className="flex items-center gap-2">
-                <span className="text-[#8b5cf6] text-sm">⚡</span>
-                <p className="font-semibold text-sm text-white">Timing Closure Advisor</p>
+                <span className="text-pd-accent text-sm">⚡</span>
+                <p className="font-semibold text-sm text-pd-ink">Timing Closure Advisor</p>
                 {phase === "done" && afterWns !== null && (
                   <span className={"text-xs px-2 py-0.5 rounded font-semibold " +
-                    (afterWns >= 0 ? "bg-green-700 text-green-100" : "bg-yellow-700 text-yellow-100")}>
+                    (afterWns >= 0 ? "bg-green-700 text-pd-ok" : "bg-yellow-700 text-pd-warn")}>
                     {afterWns >= 0 ? "CLOSED" : "PARTIAL"}
                   </span>
                 )}
               </div>
               {phase !== "running" && (
                 <button onClick={() => { setShowModal(false); if (phase === "done") reset(); }}
-                  className="text-[#888896] hover:text-white text-lg leading-none">✕</button>
+                  className="text-pd-muted hover:text-pd-ink text-lg leading-none">✕</button>
               )}
             </div>
 
@@ -1862,27 +1865,27 @@ function TimingClosureAdvisor({ logs, runId, configs, setConfigs, verilogFiles, 
 
               {/* AI Explanation */}
               {plan?.explanation && (
-                <div className="bg-[#0d0d1a] border border-[#2a2a3a] rounded-lg p-3">
-                  <p className="text-xs text-[#c0c0d0] leading-relaxed">{plan.explanation}</p>
+                <div className="bg-pd-sunken border border-pd-strong rounded-lg p-3">
+                  <p className="text-xs text-pd-ink leading-relaxed">{plan.explanation}</p>
                 </div>
               )}
 
               {/* Strategy options */}
               {phase === "plan" && plan && (
                 <>
-                  <p className="text-xs font-semibold text-[#888896] uppercase tracking-wider">Choose a fix strategy</p>
+                  <p className="text-xs font-semibold text-pd-muted uppercase tracking-wider">Choose a fix strategy</p>
                   <div className="space-y-2">
                     {plan.strategies.map((s, i) => (
                       <div key={i} onClick={() => setChosen(i)}
                         className={"rounded-lg border p-3 cursor-pointer transition-all " +
-                          (chosen === i ? "border-[#8b5cf6] bg-[#8b5cf6] bg-opacity-10" : "border-[#2a2a3a] bg-[#0d0d16] hover:border-[#3a3a4a]")}>
+                          (chosen === i ? "border-pd-accent bg-pd-accent bg-opacity-10" : "border-pd-strong bg-pd-sunken hover:border-pd-strong")}>
                         <div className="flex items-start gap-3">
                           <div className={"w-4 h-4 rounded-full border-2 flex-shrink-0 mt-0.5 transition-all " +
-                            (chosen === i ? "border-[#8b5cf6] bg-[#8b5cf6]" : "border-[#3a3a4a]")} />
+                            (chosen === i ? "border-pd-accent bg-pd-accent" : "border-pd-strong")} />
                           <div className="flex-1 min-w-0">
-                            <p className="text-xs font-semibold text-[#e0e0e8] mb-1">{s.description}</p>
-                            <p className="text-xs text-[#888896] mb-1">Re-runs: <span className="font-mono">{s.stages_to_rerun.join(" → ")}</span></p>
-                            <p className="text-xs text-green-400">{s.expected_improvement}</p>
+                            <p className="text-xs font-semibold text-pd-ink mb-1">{s.description}</p>
+                            <p className="text-xs text-pd-muted mb-1">Re-runs: <span className="font-mono">{s.stages_to_rerun.join(" → ")}</span></p>
+                            <p className="text-xs text-pd-ok">{s.expected_improvement}</p>
                           </div>
                         </div>
                       </div>
@@ -1890,11 +1893,11 @@ function TimingClosureAdvisor({ logs, runId, configs, setConfigs, verilogFiles, 
                   </div>
                   <div className="flex gap-2 pt-1">
                     <button onClick={applyFix}
-                      className="flex-1 py-2 rounded-lg text-xs font-semibold bg-[#8b5cf6] text-white hover:bg-[#a78bfa] transition-colors">
+                      className="flex-1 py-2 rounded-lg text-xs font-semibold bg-pd-accent text-white hover:bg-pd-accent-ink transition-colors">
                       ▶ Apply Fix & Re-run
                     </button>
                     <button onClick={() => { setShowModal(false); reset(); }}
-                      className="px-4 py-2 rounded-lg text-xs text-[#888896] hover:text-white border border-[#2a2a3a] hover:border-[#3a3a4a] transition-colors">
+                      className="px-4 py-2 rounded-lg text-xs text-pd-muted hover:text-pd-ink border border-pd-strong hover:border-pd-strong transition-colors">
                       Cancel
                     </button>
                   </div>
@@ -1904,18 +1907,18 @@ function TimingClosureAdvisor({ logs, runId, configs, setConfigs, verilogFiles, 
               {/* Running progress */}
               {phase === "running" && (
                 <div className="space-y-2">
-                  <p className="text-xs font-semibold text-[#888896] uppercase tracking-wider">Re-running stages…</p>
+                  <p className="text-xs font-semibold text-pd-muted uppercase tracking-wider">Re-running stages…</p>
                   {progress.map((s, i) => (
                     <div key={i} className={"flex items-center gap-3 px-3 py-2 rounded-lg border " +
-                      (s.status === "done" ? "border-green-800 bg-green-900 bg-opacity-10" :
-                       s.status === "error" ? "border-red-800 bg-red-900 bg-opacity-10" :
-                       "border-[#2a2a3a] bg-[#0d0d16]")}>
-                      {s.status === "running" && <Loader2 className="w-3 h-3 animate-spin text-[#8b5cf6] flex-shrink-0" />}
-                      {s.status === "done"    && <span className="text-green-400 text-xs flex-shrink-0">✓</span>}
-                      {s.status === "error"   && <span className="text-red-400 text-xs flex-shrink-0">✗</span>}
-                      {s.status === "waiting" && <span className="text-[#444] text-xs flex-shrink-0">○</span>}
+                      (s.status === "done" ? "border-pd-ok/40 bg-pd-ok/15 bg-opacity-10" :
+                       s.status === "error" ? "border-pd-err/40 bg-pd-err/15 bg-opacity-10" :
+                       "border-pd-strong bg-pd-sunken")}>
+                      {s.status === "running" && <Loader2 className="w-3 h-3 animate-spin text-pd-accent flex-shrink-0" />}
+                      {s.status === "done"    && <span className="text-pd-ok text-xs flex-shrink-0">✓</span>}
+                      {s.status === "error"   && <span className="text-pd-err text-xs flex-shrink-0">✗</span>}
+                      {s.status === "waiting" && <span className="text-pd-quiet text-xs flex-shrink-0">○</span>}
                       <span className={"text-xs font-mono " +
-                        (s.status === "done" ? "text-green-400" : s.status === "error" ? "text-red-400" : s.status === "running" ? "text-[#e0e0e8]" : "text-[#444]")}>
+                        (s.status === "done" ? "text-pd-ok" : s.status === "error" ? "text-pd-err" : s.status === "running" ? "text-pd-ink" : "text-pd-strong")}>
                         {s.id}
                       </span>
                     </div>
@@ -1927,29 +1930,29 @@ function TimingClosureAdvisor({ logs, runId, configs, setConfigs, verilogFiles, 
               {phase === "done" && (
                 <div className="space-y-3">
                   <div className={"rounded-lg border p-4 text-center " +
-                    (afterWns !== null && afterWns >= 0 ? "bg-green-900 bg-opacity-15 border-green-700" : "bg-yellow-900 bg-opacity-15 border-yellow-700")}>
-                    <p className={"text-base font-bold mb-2 " + (afterWns !== null && afterWns >= 0 ? "text-green-400" : "text-yellow-400")}>
+                    (afterWns !== null && afterWns >= 0 ? "bg-pd-ok/15 bg-opacity-15 border-pd-ok/40" : "bg-pd-warn/15 bg-opacity-15 border-pd-warn/40")}>
+                    <p className={"text-base font-bold mb-2 " + (afterWns !== null && afterWns >= 0 ? "text-pd-ok" : "text-pd-warn")}>
                       {afterWns !== null && afterWns >= 0 ? "✓ Timing Closure Achieved!" : "⚠ Timing Improved but Not Closed"}
                     </p>
                     {beforeWns !== null && afterWns !== null && (
                       <div className="flex items-center justify-center gap-4 text-sm">
-                        <span className="text-red-400 font-mono">WNS {beforeWns.toFixed(2)}ns</span>
-                        <span className="text-[#888896] text-lg">→</span>
-                        <span className={(afterWns >= 0 ? "text-green-400" : "text-yellow-400") + " font-mono font-bold"}>
+                        <span className="text-pd-err font-mono">WNS {beforeWns.toFixed(2)}ns</span>
+                        <span className="text-pd-muted text-lg">→</span>
+                        <span className={(afterWns >= 0 ? "text-pd-ok" : "text-pd-warn") + " font-mono font-bold"}>
                           WNS {afterWns.toFixed(2)}ns
                         </span>
                       </div>
                     )}
                   </div>
-                  {error && <p className="text-xs text-red-400">{error}</p>}
+                  {error && <p className="text-xs text-pd-err">{error}</p>}
                   <div className="flex gap-2">
                     <button onClick={() => { setShowModal(false); reset(); }}
-                      className="flex-1 py-2 rounded-lg text-xs font-semibold border border-[#2a2a3a] text-[#888896] hover:text-white hover:border-[#3a3a4a] transition-colors">
+                      className="flex-1 py-2 rounded-lg text-xs font-semibold border border-pd-strong text-pd-muted hover:text-pd-ink hover:border-pd-strong transition-colors">
                       Close
                     </button>
                     {afterWns !== null && afterWns < 0 && (
                       <button onClick={() => { reset(); analyze(); }}
-                        className="flex-1 py-2 rounded-lg text-xs font-semibold bg-[#8b5cf6] text-white hover:bg-[#a78bfa] transition-colors">
+                        className="flex-1 py-2 rounded-lg text-xs font-semibold bg-pd-accent text-white hover:bg-pd-accent-ink transition-colors">
                         Try Another Fix
                       </button>
                     )}
@@ -2062,18 +2065,18 @@ function CongestionHeatmap({ runId }) {
     : null;
 
   return (
-    <div className="flex flex-col h-full bg-[#050508]">
+    <div className="flex flex-col h-full bg-pd-sunken">
 
       {/* ── Top bar: title + stats + verdict ── always visible, never scrolls */}
-      <div className="shrink-0 px-4 pt-3 pb-2 space-y-2 border-b border-[#1e1e2e]">
+      <div className="shrink-0 px-4 pt-3 pb-2 space-y-2 border-b border-pd-line">
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-sm font-semibold text-[#e0e0e8]">Congestion Heatmap</p>
-            {data && <p className="text-xs text-[#888896]">{data.totalCells} logic cells · {data.dieW}×{data.dieH}µm die</p>}
+            <p className="text-sm font-semibold text-pd-ink">Congestion Heatmap</p>
+            {data && <p className="text-xs text-pd-muted">{data.totalCells} logic cells · {data.dieW}×{data.dieH}µm die</p>}
           </div>
           <button onClick={load} disabled={loading}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold
-              bg-[#8b5cf6] text-white hover:bg-[#a78bfa] disabled:opacity-50 transition-colors">
+              bg-pd-accent text-white hover:bg-pd-accent-ink disabled:opacity-50 transition-colors">
             {loading ? <><Loader2 className="w-3 h-3 animate-spin"/>Loading…</> : data ? "↺ Reload" : "▶ Generate"}
           </button>
         </div>
@@ -2081,9 +2084,9 @@ function CongestionHeatmap({ runId }) {
         {/* Verdict banner */}
         {data && (
           <div className={"rounded-lg px-3 py-2 text-xs " + (
-            level === "high"   ? "bg-red-900 bg-opacity-20 border border-red-700 text-red-300" :
-            level === "medium" ? "bg-yellow-900 bg-opacity-20 border border-yellow-700 text-yellow-300" :
-                                 "bg-green-900 bg-opacity-20 border border-green-700 text-green-300")}>
+            level === "high"   ? "bg-pd-err/15 bg-opacity-20 border border-pd-err/40 text-pd-err" :
+            level === "medium" ? "bg-pd-warn/15 bg-opacity-20 border border-pd-warn/40 text-pd-warn" :
+                                 "bg-pd-ok/15 bg-opacity-20 border border-pd-ok/40 text-pd-ok")}>
             <span className="font-semibold">
               {level === "high" ? "⚠ High Congestion" : level === "medium" ? "⚡ Moderate Congestion" : "✓ Good Distribution"}
             </span>
@@ -2104,9 +2107,9 @@ function CongestionHeatmap({ runId }) {
               { label: "Peak Density", value: data.rawMax + " cells/zone" },
               { label: "Die Area", value: data.dieW + "×" + data.dieH + "µm" },
             ].map((s, i) => (
-              <div key={i} className="bg-[#12121a] border border-[#1e1e2e] rounded-lg py-1.5 px-2 text-center">
-                <p className="text-xs text-[#888896]">{s.label}</p>
-                <p className="text-xs font-mono font-bold text-[#e0e0e8]">{s.value}</p>
+              <div key={i} className="bg-pd-panel border border-pd-line rounded-lg py-1.5 px-2 text-center">
+                <p className="text-xs text-pd-muted">{s.label}</p>
+                <p className="text-xs font-mono font-bold text-pd-ink">{s.value}</p>
               </div>
             ))}
           </div>
@@ -2116,13 +2119,13 @@ function CongestionHeatmap({ runId }) {
       {/* ── Heatmap: flex-1 so it fills ALL remaining space ── */}
       {data && (
         <div className="flex-1 min-h-0 p-3">
-          <div className="w-full h-full rounded-lg overflow-hidden border border-[#1e1e2e]"
+          <div className="w-full h-full rounded-lg overflow-hidden border border-pd-line"
             style={{
               display: "grid",
               gridTemplateColumns: `repeat(${data.GRID}, 1fr)`,
               gridTemplateRows:    `repeat(${data.GRID}, 1fr)`,
               gap: "1px",
-              background: "#1e1e2e",
+              background: "var(--line)",
             }}>
             {[...data.grid].reverse().map((row, ry) =>
               row.map((val, cx) => (
@@ -2138,25 +2141,25 @@ function CongestionHeatmap({ runId }) {
 
       {/* Loading / empty states */}
       {loading && (
-        <div className="flex-1 flex items-center justify-center gap-2 text-[#888896] text-sm">
-          <Loader2 className="w-4 h-4 animate-spin text-[#8b5cf6]"/>Parsing DEF…
+        <div className="flex-1 flex items-center justify-center gap-2 text-pd-muted text-sm">
+          <Loader2 className="w-4 h-4 animate-spin text-pd-accent"/>Parsing DEF…
         </div>
       )}
       {!data && !loading && !error && (
-        <div className="flex-1 flex flex-col items-center justify-center text-[#888896] gap-2">
+        <div className="flex-1 flex flex-col items-center justify-center text-pd-muted gap-2">
           <p className="text-sm">Click Generate to visualize cell placement density</p>
           <p className="text-xs">Requires Placement or Routing to be complete</p>
         </div>
       )}
       {error && (
         <div className="flex-1 flex items-center justify-center p-4">
-          <p className="text-xs text-red-400 bg-red-900 bg-opacity-15 border border-red-800 rounded-lg p-3">{error}</p>
+          <p className="text-xs text-pd-err bg-pd-err/15 bg-opacity-15 border border-pd-err/40 rounded-lg p-3">{error}</p>
         </div>
       )}
 
       {/* ── Scrollable footer: legend + cell types ── */}
       {data && (
-        <div className="shrink-0 border-t border-[#1e1e2e] px-4 py-3 space-y-3 overflow-y-auto max-h-48">
+        <div className="shrink-0 border-t border-pd-line px-4 py-3 space-y-3 overflow-y-auto max-h-48">
           {/* Legend */}
           <div className="flex flex-wrap gap-x-3 gap-y-1">
             {[
@@ -2168,9 +2171,9 @@ function CongestionHeatmap({ runId }) {
               { color: "#07070f", label: "Empty", border: true },
             ].map((l, i) => (
               <div key={i} className="flex items-center gap-1">
-                <div className={"w-3 h-3 rounded-sm flex-shrink-0 " + (l.border ? "border border-[#2a2a3a]" : "")}
+                <div className={"w-3 h-3 rounded-sm flex-shrink-0 " + (l.border ? "border border-pd-strong" : "")}
                   style={{ background: l.color }}/>
-                <span className="text-xs text-[#888896]">{l.label}</span>
+                <span className="text-xs text-pd-muted">{l.label}</span>
               </div>
             ))}
           </div>
@@ -2178,15 +2181,15 @@ function CongestionHeatmap({ runId }) {
           {/* Top cell types */}
           {data.topTypes.length > 0 && (
             <div className="space-y-1">
-              <p className="text-xs font-semibold text-[#888896] uppercase tracking-wider">Top Cell Types</p>
+              <p className="text-xs font-semibold text-pd-muted uppercase tracking-wider">Top Cell Types</p>
               {data.topTypes.map(([type, count], i) => (
                 <div key={i} className="flex items-center gap-2">
-                  <div className="flex-1 bg-[#0a0a12] rounded-full h-1 overflow-hidden">
-                    <div className="h-full bg-[#8b5cf6] rounded-full"
+                  <div className="flex-1 bg-pd-sunken rounded-full h-1 overflow-hidden">
+                    <div className="h-full bg-pd-accent rounded-full"
                       style={{ width: (count / data.topTypes[0][1] * 100) + "%" }}/>
                   </div>
-                  <span className="text-xs font-mono text-[#888896] w-16 truncate text-right">{type}</span>
-                  <span className="text-xs text-[#e0e0e8] w-5 text-right font-mono">{count}</span>
+                  <span className="text-xs font-mono text-pd-muted w-16 truncate text-right">{type}</span>
+                  <span className="text-xs text-pd-ink w-5 text-right font-mono">{count}</span>
                 </div>
               ))}
             </div>
@@ -2299,44 +2302,44 @@ function DesignScorecard({ outputs, configs, runId }) {
 
   if (loading) return (
     <div className="flex-1 flex items-center justify-center">
-      <Loader2 className="w-5 h-5 animate-spin text-[#8b5cf6]" />
+      <Loader2 className="w-5 h-5 animate-spin text-pd-accent" />
     </div>
   );
 
   if (!timingDone && !routingDone) return (
-    <div className="flex-1 flex flex-col items-center justify-center text-[#888896] gap-2 p-6 text-center">
+    <div className="flex-1 flex flex-col items-center justify-center text-pd-muted gap-2 p-6 text-center">
       <p className="text-sm">Run the full flow through Timing Analysis to see your Design Scorecard</p>
       <p className="text-xs">Synthesis → Floorplan → Placement → Routing → Timing</p>
     </div>
   );
 
   return (
-    <div className="flex flex-col h-full overflow-y-auto bg-[#050508]">
+    <div className="flex flex-col h-full overflow-y-auto bg-pd-sunken">
 
       {/* Tapeout readiness verdict */}
       <div className={"mx-4 mt-4 rounded-xl border p-4 " + (
-        ready && !partial ? "bg-green-900 bg-opacity-15 border-green-700" :
-        partial           ? "bg-yellow-900 bg-opacity-15 border-yellow-700" :
-        allScores.length < 3 ? "bg-[#12121a] border-[#1e1e2e]" :
-                            "bg-red-900 bg-opacity-15 border-red-700")}>
+        ready && !partial ? "bg-pd-ok/15 bg-opacity-15 border-pd-ok/40" :
+        partial           ? "bg-pd-warn/15 bg-opacity-15 border-pd-warn/40" :
+        allScores.length < 3 ? "bg-pd-panel border-pd-line" :
+                            "bg-pd-err/15 bg-opacity-15 border-pd-err/40")}>
         <div className="flex items-center justify-between">
           <div>
             <p className={"text-base font-bold " + (
-              ready && !partial ? "text-green-400" :
-              partial           ? "text-yellow-400" :
-              allScores.length < 3 ? "text-[#888896]" : "text-red-400")}>
+              ready && !partial ? "text-pd-ok" :
+              partial           ? "text-pd-warn" :
+              allScores.length < 3 ? "text-pd-muted" : "text-pd-err")}>
               {ready && !partial ? "✓ Tapeout Ready" :
                partial           ? "⚠ Ready with Warnings" :
                allScores.length < 3 ? "Run more stages to score" :
                "✗ Not Ready for Tapeout"}
             </p>
-            <p className="text-xs text-[#888896] mt-0.5">
+            <p className="text-xs text-pd-muted mt-0.5">
               {passing} passing · {warning} warnings · {failing} failing
             </p>
           </div>
           {cells && <div className="text-right">
-            <p className="text-xs text-[#888896]">Design</p>
-            <p className="text-sm font-mono font-bold text-[#e0e0e8]">{cells} cells</p>
+            <p className="text-xs text-pd-muted">Design</p>
+            <p className="text-sm font-mono font-bold text-pd-ink">{cells} cells</p>
           </div>}
         </div>
       </div>
@@ -2348,9 +2351,9 @@ function DesignScorecard({ outputs, configs, runId }) {
           if (!s) return (
             <div key={key} className="flex items-center gap-3 opacity-30">
               <span className="text-base w-6 text-center">{icon}</span>
-              <span className="text-xs text-[#888896] w-24">{label}</span>
-              <div className="flex-1 h-2 bg-[#1e1e2e] rounded-full" />
-              <span className="text-xs text-[#888896] w-28 text-right">not yet run</span>
+              <span className="text-xs text-pd-muted w-24">{label}</span>
+              <div className="flex-1 h-2 bg-pd-line rounded-full" />
+              <span className="text-xs text-pd-muted w-28 text-right">not yet run</span>
               <span className="text-xs w-4" />
             </div>
           );
@@ -2358,18 +2361,18 @@ function DesignScorecard({ outputs, configs, runId }) {
             <div key={key} className="space-y-1">
               <div className="flex items-center gap-3">
                 <span className="text-base w-6 text-center">{icon}</span>
-                <span className="text-xs font-semibold text-[#e0e0e8] w-24">{label}</span>
+                <span className="text-xs font-semibold text-pd-ink w-24">{label}</span>
                 {/* Progress bar */}
-                <div className="flex-1 h-2.5 bg-[#1e1e2e] rounded-full overflow-hidden">
+                <div className="flex-1 h-2.5 bg-pd-line rounded-full overflow-hidden">
                   <div className="h-full rounded-full transition-all"
                     style={{ width: (s.pct * 100) + "%", background: barColor(s.status) }} />
                 </div>
-                <span className="text-xs font-mono text-[#e0e0e8] w-28 text-right">{s.val}</span>
+                <span className="text-xs font-mono text-pd-ink w-28 text-right">{s.val}</span>
                 <span className="text-sm font-bold w-4" style={{ color: statusColor(s.status) }}>
                   {statusIcon(s.status)}
                 </span>
               </div>
-              <p className="text-xs text-[#888896] ml-9">{s.note}</p>
+              <p className="text-xs text-pd-muted ml-9">{s.note}</p>
             </div>
           );
         })}
@@ -2377,18 +2380,18 @@ function DesignScorecard({ outputs, configs, runId }) {
 
       {/* Quick actions */}
       {failing > 0 && (
-        <div className="mx-4 mb-4 bg-[#12121a] border border-[#1e1e2e] rounded-lg p-3 space-y-1.5">
-          <p className="text-xs font-semibold text-[#888896] uppercase tracking-wider">Quick Actions</p>
+        <div className="mx-4 mb-4 bg-pd-panel border border-pd-line rounded-lg p-3 space-y-1.5">
+          <p className="text-xs font-semibold text-pd-muted uppercase tracking-wider">Quick Actions</p>
           {scores.timing?.status === "fail" &&
-            <p className="text-xs text-[#8b5cf6]">⚡ Use "Fix Timing" button in the Timing stage to auto-fix</p>}
+            <p className="text-xs text-pd-accent">⚡ Use "Fix Timing" button in the Timing stage to auto-fix</p>}
           {scores.drc?.status === "fail" &&
-            <p className="text-xs text-[#8b5cf6]">🔍 Check the DRC tab in DRC + GDS stage for violations</p>}
+            <p className="text-xs text-pd-accent">🔍 Check the DRC tab in DRC + GDS stage for violations</p>}
           {scores.area?.status === "warn" && scores.area?.note?.includes("oversized") &&
-            <p className="text-xs text-[#8b5cf6]">📐 Reduce Die Area in Floorplan Config (try 0 0 40 40)</p>}
+            <p className="text-xs text-pd-accent">📐 Reduce Die Area in Floorplan Config (try 0 0 40 40)</p>}
           {scores.power?.status === "fail" &&
-            <p className="text-xs text-[#8b5cf6]">🔋 Power is high. If performance allows, increase Clock Period in Synthesis + Timing Config to reduce switching activity. Current: {clkNs}ns.</p>}
+            <p className="text-xs text-pd-accent">🔋 Power is high. If performance allows, increase Clock Period in Synthesis + Timing Config to reduce switching activity. Current: {clkNs}ns.</p>}
           {scores.power?.status === "warn" &&
-            <p className="text-xs text-[#8b5cf6]">🔋 Power is moderate. If Clock Period can be relaxed above {clkNs}ns, dynamic power will decrease.</p>}
+            <p className="text-xs text-pd-accent">🔋 Power is moderate. If Clock Period can be relaxed above {clkNs}ns, dynamic power will decrease.</p>}
         </div>
       )}
     </div>
@@ -2398,12 +2401,12 @@ function DesignScorecard({ outputs, configs, runId }) {
 function AIDialog({ title, content: text, onClose }) {
   return (
     <div className="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-6">
-      <div className="bg-[#12121a] border border-[#8b5cf6] rounded-xl w-full max-w-2xl flex flex-col max-h-[80vh]">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[#1e1e2e]">
-          <p className="font-semibold text-sm text-white">{title}</p>
-          <button onClick={onClose} className="text-[#888896] hover:text-white text-lg leading-none">✕</button>
+      <div className="bg-pd-panel border border-pd-accent rounded-xl w-full max-w-2xl flex flex-col max-h-[80vh]">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-pd-line">
+          <p className="font-semibold text-sm text-pd-ink">{title}</p>
+          <button onClick={onClose} className="text-pd-muted hover:text-pd-ink text-lg leading-none">✕</button>
         </div>
-        <div className="overflow-y-auto px-5 py-4 text-xs text-[#c0c0d0] leading-relaxed whitespace-pre-wrap flex-1">
+        <div className="overflow-y-auto px-5 py-4 text-xs text-pd-ink leading-relaxed whitespace-pre-wrap flex-1">
           {text}
         </div>
       </div>
@@ -2414,16 +2417,16 @@ function AIDialog({ title, content: text, onClose }) {
 function DockerPrompt({ reason, onClose }) {
   return (
     <div className="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center z-50">
-      <div className="bg-[#12121a] border border-[#8b5cf6] rounded-xl p-8 max-w-md w-full mx-4">
+      <div className="bg-pd-panel border border-pd-accent rounded-xl p-8 max-w-md w-full mx-4">
         <h2 className="text-xl font-bold mb-3">Docker Required</h2>
-        <p className="text-[#888896] text-sm mb-6">{reason}</p>
+        <p className="text-pd-muted text-sm mb-6">{reason}</p>
         <div className="space-y-3">
           <button onClick={() => window.electronAPI?.openExternal?.("https://www.docker.com/products/docker-desktop/")}
-            className="w-full bg-[#8b5cf6] text-white py-2.5 rounded-lg font-semibold hover:bg-[#a78bfa] transition-colors">
+            className="w-full bg-pd-accent text-white py-2.5 rounded-lg font-semibold hover:bg-pd-accent-ink transition-colors">
             Download Docker Desktop
           </button>
           <button onClick={onClose}
-            className="w-full border border-[#1e1e2e] text-[#888896] py-2.5 rounded-lg font-semibold hover:bg-[#1a1a25] transition-colors">
+            className="w-full border border-pd-line text-pd-muted py-2.5 rounded-lg font-semibold hover:bg-pd-raised transition-colors">
             Go Back
           </button>
         </div>
@@ -2448,6 +2451,7 @@ export default function PDPage({ verilogFiles = {}, onBack }) {
   const [terminalView, setTerminalView] = useState("terminal"); 
   const [stageChecks,  setStageChecks]  = useState({});   // stageId → /check payload
   const [fixDialog,    setFixDialog]    = useState(null); // { stageId, check }
+  const [synthContext, setSynthContext] = useState(null); // RTL captured when synthesis last started
 
   const outputRef  = useRef(null);
   const stagesRef  = useRef(null);
@@ -2584,6 +2588,7 @@ export default function PDPage({ verilogFiles = {}, onBack }) {
       return;
     }
 
+    if (selected === "synthesis") setSynthContext(createPDRunContext({ rtlFiles: verilogFiles, runId }));
     setStatus(selected, "running");
     setOutputs(p => ({ ...p, [selected]: [] }));
     setDlState(p => ({ ...p, [selected]: "idle" }));
@@ -2653,6 +2658,7 @@ export default function PDPage({ verilogFiles = {}, onBack }) {
     const base = { top_module: "top", run_id: runId, ...cfg };
     const body = stageId === "synthesis" ? { ...base, verilog_files: verilogFiles } : base;
 
+    if (stageId === "synthesis") setSynthContext(createPDRunContext({ rtlFiles: verilogFiles, runId }));
     setSelected(stageId);
     setStatus(stageId, "running");
     setOutputs(p => ({ ...p, [stageId]: [] }));
@@ -2779,23 +2785,23 @@ export default function PDPage({ verilogFiles = {}, onBack }) {
   };
 
   if (!dockerReady && !dockerPrompt) return (
-    <div className="flex h-screen bg-[#0a0a0f] text-[#e0e0e8] items-center justify-center flex-col gap-6">
-      <Loader2 className="w-10 h-10 text-[#8b5cf6] animate-spin" />
+    <div className="flex h-full bg-pd-app text-pd-ink items-center justify-center flex-col gap-6">
+      <Loader2 className="w-10 h-10 text-pd-accent animate-spin" />
       <div className="text-center">
         <p className="text-lg font-semibold mb-1">Starting PD Tools</p>
-        <p className="text-sm text-[#888896] mb-5">Setting up the Docker container…</p>
-        <div className="bg-[#12121a] border border-[#1e1e2e] rounded-lg p-4 w-[480px] max-h-48 overflow-y-auto text-left font-mono text-xs text-[#22c55e] space-y-0.5">
+        <p className="text-sm text-pd-muted mb-5">Setting up the Docker container…</p>
+        <div className="bg-pd-panel border border-pd-line rounded-lg p-4 w-[480px] max-h-48 overflow-y-auto text-left font-mono text-xs text-pd-ok space-y-0.5">
           {containerLog.length === 0
-            ? <div className="text-[#888896]">Initializing…</div>
+            ? <div className="text-pd-muted">Initializing…</div>
             : containerLog.map((l, i) => <div key={i}>{l}</div>)}
         </div>
       </div>
-      <button onClick={onBack} className="text-sm text-[#888896] hover:text-[#e0e0e8]">Cancel</button>
+      <button onClick={onBack} className="text-sm text-pd-muted hover:text-pd-ink">Cancel</button>
     </div>
   );
 
   return (
-    <div className="flex h-screen bg-[#0a0a0f] text-[#e0e0e8]">
+    <div className="flex h-full bg-pd-app text-pd-ink">
       {dockerPrompt && <DockerPrompt reason={dockerPrompt} onClose={onBack} />}
       {showHistory && <RunHistory onRestore={handleRestore} onClose={() => setShowHistory(false)} />}
       {layoutView && (
@@ -2818,39 +2824,30 @@ export default function PDPage({ verilogFiles = {}, onBack }) {
       )}
 
       {/* LEFT SIDEBAR */}
-      <div className="w-60 bg-[#0a0a0f] border-r border-[#1e1e2e] flex flex-col shrink-0">
+      <div className="w-60 bg-pd-app border-r border-pd-line flex flex-col shrink-0">
 
         {/* Header */}
-        <div className="p-4 border-b border-[#1e1e2e]">
-          <button onClick={onBack} className="flex items-center gap-2 text-sm text-[#8b5cf6] hover:text-[#a78bfa] mb-3 transition-colors">
+        <div className="p-4 border-b border-pd-line">
+          <button onClick={onBack} className="flex items-center gap-2 text-sm text-pd-accent hover:text-pd-accent-ink mb-3 transition-colors">
             <ChevronLeft className="w-4 h-4" /> Back to Canvas
           </button>
-          <button onClick={() => setShowHistory(true)} className="flex items-center gap-1.5 text-xs text-[#888896] hover:text-[#e0e0e8] mb-3 transition-colors">
-            🕐 Run History
+          <button onClick={() => setShowHistory(true)} className="flex items-center gap-1.5 text-xs text-pd-muted hover:text-pd-ink transition-colors">
+            <History className="w-3.5 h-3.5" aria-hidden="true" /> Run History
           </button>
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 bg-gradient-to-br from-[#8b5cf6] to-[#6d28d9] rounded flex items-center justify-center shrink-0">
-              <span className="text-xs font-bold text-white">RTL</span>
-            </div>
-            <div>
-              <div className="font-semibold text-sm">RTL Copilot</div>
-              <div className="text-xs text-[#888896] bg-[#1e1e2e] px-2 py-0.5 rounded inline-block mt-0.5">Physical Design</div>
-            </div>
-          </div>
         </div>
 
         {/* Run status + download all */}
-        <div className="px-4 py-2.5 border-b border-[#1e1e2e] flex items-center justify-between">
-          <span className="text-xs font-semibold text-[#888896] uppercase tracking-wider">RTL → GDS Flow</span>
+        <div className="px-4 py-2.5 border-b border-pd-line flex items-center justify-between">
+          <span className="text-xs font-semibold text-pd-muted uppercase tracking-wider">RTL → GDS Flow</span>
           <div className="flex items-center gap-2">
-            <div className={`flex items-center gap-1.5 text-xs ${dockerReady ? "text-green-400" : "text-yellow-400"}`}>
+            <div className={`flex items-center gap-1.5 text-xs ${dockerReady ? "text-pd-ok" : "text-pd-warn"}`}>
               <div className={`w-1.5 h-1.5 rounded-full ${dockerReady ? "bg-green-400" : "bg-yellow-400"}`} />
               {dockerReady ? (runId ? runId.slice(0,8) : "Ready") : "Starting…"}
             </div>
             {runId && (
               <button onClick={() => window.open(PD_API + "/download_zip/" + runId)}
                 title="Download all outputs as zip"
-                className="text-[#888896] hover:text-[#8b5cf6] transition-colors">
+                className="text-pd-muted hover:text-pd-accent transition-colors">
                 <Download className="w-3 h-3" />
               </button>
             )}
@@ -2863,18 +2860,18 @@ export default function PDPage({ verilogFiles = {}, onBack }) {
             <div key={stage.id}>
               <button onClick={() => setSelected(stage.id)}
                 className={"w-full px-4 py-2.5 text-left border-l-2 transition-colors " +
-                  (selected === stage.id ? "border-l-[#8b5cf6] bg-[#1a1a25]" : "border-l-transparent hover:bg-[#12121a]")}>
+                  (selected === stage.id ? "border-l-pd-accent bg-pd-raised" : "border-l-transparent hover:bg-pd-panel")}>
                 <div className="flex items-center gap-2.5">
                   <StatusIcon status={stage.status} />
                   <div className="flex-1 min-w-0">
                     <div className="text-sm font-medium truncate">{stage.name}</div>
-                    {stage.timeTaken > 0 && <div className="text-xs text-[#888896]">{stage.timeTaken.toFixed(2)}s</div>}
+                    {stage.timeTaken > 0 && <div className="text-xs text-pd-muted">{stage.timeTaken.toFixed(2)}s</div>}
                   </div>
                   {stageChecks[stage.id] && (() => {
                     const worst = worstCheckStatus(stageChecks[stage.id]);
                     return worst
                       ? <div title={"Checks: " + worst}
-                          className={"w-2 h-2 rounded-full shrink-0 " + (CHECK_DOT_CLS[worst] || "bg-gray-500")} />
+                          className={"w-2 h-2 rounded-full shrink-0 " + (CHECK_DOT_CLS[worst] || "bg-pd-quiet")} />
                       : null;
                   })()}
                 </div>
@@ -2886,8 +2883,8 @@ export default function PDPage({ verilogFiles = {}, onBack }) {
                   <button onClick={() => handleDownload(stage.id)}
                     disabled={dlState[stage.id] === "downloading"}
                     className="w-full flex items-center justify-center gap-1.5 py-1 rounded text-xs font-semibold
-                      bg-[#1a1a25] border border-[#8b5cf6] text-[#8b5cf6]
-                      hover:bg-[#8b5cf6] hover:text-white transition-colors
+                      bg-pd-raised border border-pd-accent text-pd-accent
+                      hover:bg-pd-accent hover:text-white transition-colors
                       disabled:opacity-50 disabled:cursor-not-allowed">
                     {dlState[stage.id] === "downloading"
                       ? <><Loader2 className="w-3 h-3 animate-spin" /> Downloading…</>
@@ -2906,16 +2903,16 @@ export default function PDPage({ verilogFiles = {}, onBack }) {
       <div className="flex-1 flex flex-col overflow-hidden">
 
         {/* Stage header bar */}
-        <div className="h-14 border-b border-[#1e1e2e] bg-[#12121a] px-5 flex items-center justify-between shrink-0">
+        <div className="h-14 border-b border-pd-line bg-pd-panel px-5 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
             <h1 className="text-lg font-bold">{currentStage.name}</h1>
             <StatusBadge status={currentStage.status} />
-            <span className="text-xs text-[#888896]">{stageMeta?.tool}</span>
+            <span className="text-xs text-pd-muted">{stageMeta?.tool}</span>
           </div>
           <div className="flex items-center gap-2">
             <button onClick={() => setShowConfig(p => !p)}
               className={"flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors " +
-                (showConfig ? "bg-[#8b5cf6] text-white" : "border border-[#2a2a3a] text-[#888896] hover:text-white hover:border-[#8b5cf6]")}>
+                (showConfig ? "bg-pd-accent text-white" : "border border-pd-strong text-pd-muted hover:text-white hover:border-pd-accent")}>
               <SettingsIcon className="w-3.5 h-3.5" /> Config
             </button>
 
@@ -2923,7 +2920,7 @@ export default function PDPage({ verilogFiles = {}, onBack }) {
               <button onClick={() => handleDownload(selected)}
                 disabled={dlState[selected] === "downloading"}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold
-                  border border-[#8b5cf6] text-[#8b5cf6] hover:bg-[#8b5cf6] hover:text-white
+                  border border-pd-accent text-pd-accent hover:bg-pd-accent hover:text-white
                   transition-colors disabled:opacity-50">
                 <Download className="w-3.5 h-3.5" />
                 {dlState[selected] === "done" ? "Downloaded ✓" : stageMeta?.outputLabel}
@@ -2932,7 +2929,7 @@ export default function PDPage({ verilogFiles = {}, onBack }) {
 
             <button onClick={handleRun} disabled={!canRun}
               className={"flex items-center gap-1.5 px-4 py-1.5 rounded font-semibold text-sm transition-colors " +
-                (canRun ? "bg-[#8b5cf6] text-white hover:bg-[#a78bfa]" : "bg-[#2a2a3a] text-[#888896] cursor-not-allowed")}>
+                (canRun ? "bg-pd-accent text-white hover:bg-pd-accent-ink" : "bg-pd-strong text-pd-muted cursor-not-allowed")}>
               {currentStage.status === "running"
                 ? <><Loader2 className="w-4 h-4 animate-spin" /> Running…</>
                 : <><Play className="w-4 h-4" /> Run</>}
@@ -2940,9 +2937,22 @@ export default function PDPage({ verilogFiles = {}, onBack }) {
           </div>
         </div>
 
+        {/* Provenance: the results on screen were built from the RTL captured at synthesis start */}
+        {(() => {
+          if (!synthContext || !stages.some(st => st.status === "complete")) return null;
+          const attach = canAttachRun(synthContext, verilogFiles);
+          if (attach.status === "matched") return null;
+          return (
+            <div role="status" className="px-5 py-2 border-b border-pd-warn/40 bg-pd-warn/15 text-xs text-pd-warn flex items-center justify-between gap-3 shrink-0">
+              <span>{attach.reason} Results below may not match the current design.</span>
+              <button onClick={() => setSelected("synthesis")} className="underline shrink-0">Go to Synthesis</button>
+            </div>
+          );
+        })()}
+
         {/* Config panel — collapsible */}
         {showConfig && (
-          <div className="border-b border-[#1e1e2e] bg-[#0d0d16] px-5 py-4 shrink-0">
+          <div className="border-b border-pd-line bg-pd-sunken px-5 py-4 shrink-0">
             <ConfigPanel
               stageId={selected}
               config={configs[selected]}
@@ -2955,57 +2965,57 @@ export default function PDPage({ verilogFiles = {}, onBack }) {
         <div className="flex-1 overflow-hidden flex gap-4 p-4">
 
           {/* Terminal */}
-          <div className="flex-1 bg-[#050508] border border-[#1e1e2e] rounded-lg flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between px-4 py-2 border-b border-[#1e1e2e] shrink-0">
+          <div className="flex-1 bg-pd-sunken border border-pd-line rounded-lg flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-2 border-b border-pd-line shrink-0">
               <div className="flex items-center gap-2">
-                <span className="font-mono text-xs font-semibold text-[#888896]">Terminal Output</span>
+                <span className="font-mono text-xs font-semibold text-pd-muted">Terminal Output</span>
                 {((outputs[selected] || []).length > 0 || selected === "placement" || selected === "routing" || stageChecks[selected]) && (
-                  <div className="flex rounded overflow-hidden border border-[#2a2a3a]">
+                  <div className="flex rounded overflow-hidden border border-pd-strong">
                     <button onClick={() => setTerminalView("terminal")}
                       className={"px-2 py-0.5 text-xs transition-colors " +
-                        (terminalView === "terminal" ? "bg-[#8b5cf6] text-white" : "text-[#888896] hover:text-white")}>
+                        (terminalView === "terminal" ? "bg-pd-accent text-white" : "text-pd-muted hover:text-white")}>
                       Logs
                     </button>
                     {stageChecks[selected] && (
                       <button onClick={() => setTerminalView("checks")}
                         className={"px-2 py-0.5 text-xs transition-colors " +
-                          (terminalView === "checks" ? "bg-[#8b5cf6] text-white" : "text-[#888896] hover:text-white")}>
+                          (terminalView === "checks" ? "bg-pd-accent text-white" : "text-pd-muted hover:text-white")}>
                         ✓ Checks
                       </button>
                     )}
                     <button onClick={() => setTerminalView("path")}
                       className={"px-2 py-0.5 text-xs transition-colors " +
-                        (terminalView === "path" ? "bg-[#8b5cf6] text-white" : "text-[#888896] hover:text-white")}>
+                        (terminalView === "path" ? "bg-pd-accent text-white" : "text-pd-muted hover:text-white")}>
                       ⚡ Path
                     </button>
                     <button onClick={() => setTerminalView("corners")}
                       className={"px-2 py-0.5 text-xs transition-colors " +
-                        (terminalView === "corners" ? "bg-[#8b5cf6] text-white" : "text-[#888896] hover:text-white")}>
+                        (terminalView === "corners" ? "bg-pd-accent text-white" : "text-pd-muted hover:text-white")}>
                       🌡 Corners
                     </button>
                     {selected === "drc" && (
                       <button onClick={() => setTerminalView("drc")}
                         className={"px-2 py-0.5 text-xs transition-colors " +
-                          (terminalView === "drc" ? "bg-[#8b5cf6] text-white" : "text-[#888896] hover:text-white")}>
+                          (terminalView === "drc" ? "bg-pd-accent text-white" : "text-pd-muted hover:text-white")}>
                         🔍 DRC
                       </button>
                     )}
                     {(selected === "placement" || selected === "routing" || selected === "drc") && (
                       <button onClick={() => setTerminalView("heatmap")}
                         className={"px-2 py-0.5 text-xs transition-colors " +
-                          (terminalView === "heatmap" ? "bg-[#8b5cf6] text-white" : "text-[#888896] hover:text-white")}>
+                          (terminalView === "heatmap" ? "bg-pd-accent text-white" : "text-pd-muted hover:text-white")}>
                         🗺 Map
                       </button>
                     )}
                     <button onClick={() => setTerminalView("chat")}
                       className={"px-2 py-0.5 text-xs transition-colors " +
-                        (terminalView === "chat" ? "bg-[#8b5cf6] text-white" : "text-[#888896] hover:text-white")}>
+                        (terminalView === "chat" ? "bg-pd-accent text-white" : "text-pd-muted hover:text-white")}>
                       💬 Ask AI
                     </button>
                     {(selected === "timing" || selected === "drc") && (
                       <button onClick={() => setTerminalView("score")}
                         className={"px-2 py-0.5 text-xs transition-colors " +
-                          (terminalView === "score" ? "bg-[#8b5cf6] text-white" : "text-[#888896] hover:text-white")}>
+                          (terminalView === "score" ? "bg-pd-accent text-white" : "text-pd-muted hover:text-white")}>
                         📊 Score
                       </button>
                     )}
@@ -3013,7 +3023,7 @@ export default function PDPage({ verilogFiles = {}, onBack }) {
                 )}
               </div>
               <button onClick={() => navigator.clipboard.writeText((outputs[selected] || []).join("\n"))}
-                className="flex items-center gap-1 text-xs text-[#888896] hover:text-[#e0e0e8] transition-colors">
+                className="flex items-center gap-1 text-xs text-pd-muted hover:text-pd-ink transition-colors">
                 <Copy className="w-3 h-3" /> Copy
               </button>
             </div>
@@ -3034,16 +3044,16 @@ export default function PDPage({ verilogFiles = {}, onBack }) {
               ? <TimingPathViewer logs={outputs["timing"] || []} />
               : <div ref={outputRef} className="flex-1 overflow-y-auto px-4 py-3 font-mono text-xs space-y-0.5">
                   {(outputs[selected] || []).length === 0
-                    ? <div className="text-[#333348]">
+                    ? <div className="text-pd-quiet">
                         {dockerReady ? "Click Run to start " + currentStage.name + "…" : "Waiting for container…"}
                       </div>
                     : (outputs[selected] || []).map((line, i) => (
                       <div key={i} className={
-                        (line.includes("[ERROR") || line.includes("Error:")) ? "text-red-400"    :
-                        line.includes("[DONE]") || line.includes("[SUCCESS]") ? "text-green-400"  :
-                        line.includes("[WARNING]")                            ? "text-yellow-400" :
-                        line.includes("[INFO]")                               ? "text-[#22c55e]"  :
-                        "text-[#888896]"
+                        (line.includes("[ERROR") || line.includes("Error:")) ? "text-pd-err"    :
+                        line.includes("[DONE]") || line.includes("[SUCCESS]") ? "text-pd-ok"  :
+                        line.includes("[WARNING]")                            ? "text-pd-warn" :
+                        line.includes("[INFO]")                               ? "text-pd-ok"  :
+                        "text-pd-muted"
                       }>{line}</div>
                     ))
                   }
@@ -3053,8 +3063,8 @@ export default function PDPage({ verilogFiles = {}, onBack }) {
 
           {/* Info panel */}
           <div className="w-64 shrink-0 flex flex-col gap-3 overflow-y-auto">
-            <div className="bg-[#12121a] border border-[#1e1e2e] rounded-lg p-4 space-y-3">
-              <p className="text-xs font-semibold text-[#888896] uppercase tracking-wider">Stage Info</p>
+            <div className="bg-pd-panel border border-pd-line rounded-lg p-4 space-y-3">
+              <p className="text-xs font-semibold text-pd-muted uppercase tracking-wider">Stage Info</p>
               <InfoRow label="Tool"    value={stageMeta?.tool} mono />
               <InfoRow label="Output"  value={stageMeta?.outputFile} mono small />
               <InfoRow label="Library" value={configs[selected]?.cell_lib?.replace("sky130_fd_sc_", "sc_") || "—"} mono />
@@ -3064,9 +3074,9 @@ export default function PDPage({ verilogFiles = {}, onBack }) {
             </div>
 
             {currentStage.status === "error" && (
-              <div className="bg-red-900 bg-opacity-20 border border-red-800 rounded-lg p-3">
-                <p className="text-xs font-semibold text-red-400 mb-1">Stage Failed</p>
-                <p className="text-xs text-red-300 mb-2">Check the terminal output for details.</p>
+              <div className="bg-pd-err/15 bg-opacity-20 border border-pd-err/40 rounded-lg p-3">
+                <p className="text-xs font-semibold text-pd-err mb-1">Stage Failed</p>
+                <p className="text-xs text-pd-err mb-2">Check the terminal output for details.</p>
                 <AIExplainer logs={outputs[selected] || []} stage={currentStage.name} runId={runId} config={configs[selected]} verilogFiles={verilogFiles} outputs={outputs} />
               </div>
             )}
@@ -3079,15 +3089,15 @@ export default function PDPage({ verilogFiles = {}, onBack }) {
               };
               const pv = previewViews[selected];
               return (
-                <div className="bg-green-900 bg-opacity-20 border border-green-800 rounded-lg p-3">
-                  <p className="text-xs font-semibold text-green-400 mb-1">Complete ✓</p>
-                  <p className="text-xs text-green-300 mb-2">Output saved. Proceed to next stage or download.</p>
+                <div className="bg-pd-ok/15 bg-opacity-20 border border-pd-ok/40 rounded-lg p-3">
+                  <p className="text-xs font-semibold text-pd-ok mb-1">Complete ✓</p>
+                  <p className="text-xs text-pd-ok mb-2">Output saved. Proceed to next stage or download.</p>
                   {pv && (
                     <button
                       onClick={() => setLayoutView(pv)}
                       className="w-full mb-2 py-1.5 rounded text-xs font-semibold
-                        bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white
-                        hover:from-[#a78bfa] hover:to-[#8b5cf6] transition-all flex items-center justify-center gap-1.5">
+                        bg-gradient-to-r from-pd-accent to-pd-accent-ink text-white
+                        hover:from-pd-accent-ink hover:to-pd-accent transition-all flex items-center justify-center gap-1.5">
                       🔬 View Layout
                     </button>
                   )}
@@ -3172,27 +3182,27 @@ function LayoutViewer({ runId, view, label, onClose }) {
 
   return (
     <div className="fixed inset-0 z-50 bg-black bg-opacity-90 flex flex-col">
-      <div className="flex items-center justify-between px-5 py-3 border-b border-[#1e1e2e] shrink-0">
+      <div className="flex items-center justify-between px-5 py-3 border-b border-pd-line shrink-0">
         <div className="flex items-center gap-3">
-          <span className="text-sm font-semibold text-white">{label}</span>
-          <span className="text-xs text-[#888896]">{runId.slice(0, 8)}</span>
-          <span className="text-xs text-[#444460]">
+          <span className="text-sm font-semibold text-pd-ink">{label}</span>
+          <span className="text-xs text-pd-muted">{runId.slice(0, 8)}</span>
+          <span className="text-xs text-pd-quiet">
             scroll to zoom · drag to pan
           </span>
         </div>
         <div className="flex items-center gap-2">
           <button onClick={() => { setScale(1); setOffset({ x: 0, y: 0 }); }}
-            className="px-2.5 py-1 rounded text-xs text-[#888896] hover:text-white border border-[#2a2a3a] hover:border-[#444460] transition-colors">
+            className="px-2.5 py-1 rounded text-xs text-pd-muted hover:text-pd-ink border border-pd-strong hover:border-pd-strong transition-colors">
             Reset
           </button>
           {imgUrl && (
             <a href={imgUrl} download={view + "_preview.png"}
-              className="px-2.5 py-1 rounded text-xs bg-[#1e1e2e] text-[#888896] hover:text-white border border-[#2a2a3a] hover:border-[#444460] transition-colors">
+              className="px-2.5 py-1 rounded text-xs bg-pd-line text-pd-muted hover:text-pd-ink border border-pd-strong hover:border-pd-strong transition-colors">
               Save PNG
             </a>
           )}
           <button onClick={onClose}
-            className="px-2.5 py-1 rounded text-xs bg-[#8b5cf6] text-white hover:bg-[#a78bfa] transition-colors">
+            className="px-2.5 py-1 rounded text-xs bg-pd-accent text-white hover:bg-pd-accent-ink transition-colors">
             Close
           </button>
         </div>
@@ -3207,19 +3217,19 @@ function LayoutViewer({ runId, view, label, onClose }) {
         style={{ cursor: dragging ? "grabbing" : "grab" }}>
 
         {status === "loading" && (
-          <div className="flex flex-col items-center gap-3 text-[#888896]">
-            <Loader2 className="w-8 h-8 animate-spin text-[#8b5cf6]" />
+          <div className="flex flex-col items-center gap-3 text-pd-muted">
+            <Loader2 className="w-8 h-8 animate-spin text-pd-accent" />
             <p className="text-sm">Generating layout preview…</p>
-            <p className="text-xs text-[#444460]">This may take 15–30 seconds</p>
+            <p className="text-xs text-pd-quiet">This may take 15–30 seconds</p>
           </div>
         )}
 
         {status === "error" && (
-          <div className="flex flex-col items-center gap-2 text-[#888896] max-w-lg px-6 text-center">
-            <AlertCircle className="w-8 h-8 text-red-400 shrink-0" />
-            <p className="text-sm text-red-300">Preview generation failed</p>
+          <div className="flex flex-col items-center gap-2 text-pd-muted max-w-lg px-6 text-center">
+            <AlertCircle className="w-8 h-8 text-pd-err shrink-0" />
+            <p className="text-sm text-pd-err">Preview generation failed</p>
             {errorMsg && (
-              <p className="text-xs font-mono bg-[#12121a] border border-[#2a2a3a] rounded px-3 py-2 text-left w-full text-[#c0c0d0] whitespace-pre-wrap break-all">
+              <p className="text-xs font-mono bg-pd-panel border border-pd-strong rounded px-3 py-2 text-left w-full text-pd-ink whitespace-pre-wrap break-all">
                 {errorMsg}
               </p>
             )}
@@ -3248,8 +3258,8 @@ function LayoutViewer({ runId, view, label, onClose }) {
 function InfoRow({ label, value, mono, small, purple }) {
   return (
     <div>
-      <p className="text-xs text-[#888896]">{label}</p>
-      <p className={`${small ? "text-xs" : "text-sm"} ${mono ? "font-mono" : ""} ${purple ? "text-[#8b5cf6] font-semibold" : "text-[#e0e0e8]"} truncate`}>
+      <p className="text-xs text-pd-muted">{label}</p>
+      <p className={`${small ? "text-xs" : "text-sm"} ${mono ? "font-mono" : ""} ${purple ? "text-pd-accent font-semibold" : "text-pd-ink"} truncate`}>
         {value || "—"}
       </p>
     </div>
