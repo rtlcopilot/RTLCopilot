@@ -95,8 +95,8 @@ function createWindow() {
     minHeight: 600,
     backgroundColor: "#0a0a0f",
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
-    title: "RTL Copilot",
-    icon: path.join(__dirname, "assets", "icon.png"),
+    title: "RTLCopilot",
+    icon: path.join(__dirname, "..", "assets", "icon.png"),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,

@@ -209,10 +209,18 @@ button {
   border: 0;
   padding: 0;
 }
-.wb-brand svg {
-  color: var(--accent);
-  width: 23px;
-  height: 23px;
+.wb-brand .wb-brand-mark {
+  width: 26px;
+  height: 26px;
+  flex: none;
+}
+:root {
+  --brand-ink: #15171a;
+  --brand-pin: #c2552d;
+}
+:root[data-theme="dark"] {
+  --brand-ink: #ffffff;
+  --brand-pin: #e8b93c;
 }
 .wb-project-name {
   width: 180px;

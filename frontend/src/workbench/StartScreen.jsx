@@ -1,6 +1,6 @@
 import React from "react";
+import BrandMark from "./BrandMark";
 import {
-  Cpu,
   CircuitBoard,
   Sparkles,
   Folder,
@@ -26,8 +26,8 @@ export default function StartScreen({
     <div className="wb-start">
       <header className="wb-start-header">
         <span className="wb-brand">
-          <Cpu />
-          <span>RTL Copilot</span>
+          <BrandMark size={26} />
+          <span>RTLCopilot</span>
         </span>
         <div style={{ display: "flex", gap: 10 }}>
           <button className="wb-button wb-quiet" onClick={onDocs}>

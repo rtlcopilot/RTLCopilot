@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
+import BrandMark from "./BrandMark";
 import {
-  Cpu,
   Search,
   Save,
   Sun,
@@ -57,10 +57,10 @@ export default function ApplicationBar({
       <button
         className="wb-brand"
         onClick={onHome}
-        aria-label="RTL Copilot start"
+        aria-label="RTLCopilot start"
       >
-        <Cpu />
-        <span>RTL Copilot</span>
+        <BrandMark size={26} />
+        <span>RTLCopilot</span>
       </button>
       <input
         className="wb-project-name"
