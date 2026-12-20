@@ -784,6 +784,7 @@ button {
   display: flex;
   flex-direction: column;
   background: var(--app);
+  color: var(--ink);
 }
 .wb-start-header {
   height: 64px;
