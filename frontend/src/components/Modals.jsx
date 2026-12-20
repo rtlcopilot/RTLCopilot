@@ -25,6 +25,19 @@ export const AuthModal = ({ isOpen, onClose, handleSignIn }) => {
   );
 };
 
+const OB = {
+  overlay: { position: "fixed", inset: 0, background: "color-mix(in srgb, var(--app) 72%, transparent)", backdropFilter: "blur(6px)", zIndex: 3000, display: "flex", justifyContent: "center", alignItems: "center", padding: 16 },
+  dialog: { background: "var(--panel)", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 10, width: 480, maxWidth: "100%", maxHeight: "100%", overflowY: "auto", boxShadow: "0 24px 60px rgba(0,0,0,0.28)", accentColor: "var(--accent)" },
+  label: { display: "block", fontSize: 12, fontWeight: 600, color: "var(--muted)", marginBottom: 6 },
+  input: { width: "100%", padding: "9px 11px", background: "var(--app)", border: "1px solid var(--strong)", borderRadius: 6, color: "var(--ink)", fontSize: 14, fontFamily: "inherit", outline: "none", boxSizing: "border-box" },
+};
+const ROLE_FIELDS = [
+  { label: "Your name", key: "name", placeholder: "Ada Lovelace", autoComplete: "name" },
+  { label: "Organization or college", key: "org", placeholder: "Your university or company", autoComplete: "organization" },
+  { label: "Role", key: "jobTitle", placeholder: "VLSI engineer, student, researcher", autoComplete: "organization-title" },
+];
+const PURPOSES = ["Learning RTL", "Prototyping", "Teaching", "Research", "Production design", "Just exploring"];
+
 export const OnboardingModal = ({ showOnboarding, onboardingData, setOnboardingData, onboardingSubmitting, setOnboardingSubmitting, user, setShowOnboarding }) => {
   if (!showOnboarding) return null;
 
@@ -50,44 +63,46 @@ export const OnboardingModal = ({ showOnboarding, onboardingData, setOnboardingD
     }
   };
 
+  const selected = onboardingData.purpose ? onboardingData.purpose.split(",").map((p) => p.trim()).filter(Boolean) : [];
+  const togglePurpose = (opt) => setOnboardingData((d) => {
+    const cur = d.purpose ? d.purpose.split(",").map((p) => p.trim()).filter(Boolean) : [];
+    return { ...d, purpose: (cur.includes(opt) ? cur.filter((p) => p !== opt) : [...cur, opt]).join(", ") };
+  });
+
   return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(5,8,15,0.9)", backdropFilter: "blur(10px)", zIndex: 3000, display: "flex", justifyContent: "center", alignItems: "center" }}>
-      <div style={{ background: "#111827", border: "1px solid #1c2840", borderRadius: "12px", width: "460px", boxShadow: "0 24px 60px rgba(0,0,0,0.7)" }}>
-        <div style={{ padding: "20px 24px 0" }}>
-          <div style={{ fontSize: "20px", fontWeight: "700", color: "#d8e4f0", marginBottom: "6px" }}>Welcome to RTL Copilot 👋</div>
-          <div style={{ fontSize: "13px", color: "#6b849e", marginBottom: "20px" }}>Quick intro — takes 30 seconds. Helps us build a better tool.</div>
+    <div style={OB.overlay}>
+      <div role="dialog" aria-modal="true" aria-labelledby="onboarding-title" style={OB.dialog}
+        onKeyDown={(e) => { if (e.key === "Escape") setShowOnboarding(false); }}>
+        <div style={{ padding: "24px 26px 0" }}>
+          <h2 id="onboarding-title" style={{ margin: 0, fontSize: 20, fontWeight: 650, letterSpacing: "-0.3px" }}>Welcome to RTLCopilot</h2>
+          <p style={{ margin: "6px 0 20px", fontSize: 14, lineHeight: 1.5, color: "var(--muted)" }}>
+            A few optional questions. They take about 30 seconds and help us build a better tool.
+          </p>
         </div>
-        <div style={{ padding: "0 24px 24px", display: "flex", flexDirection: "column", gap: "12px" }}>
-          {[
-            { label: "Your name", key: "name", placeholder: "e.g. Suchit Tomar" },
-            { label: "Organization / College", key: "org", placeholder: "e.g. IIT Bombay / Qualcomm" },
-            { label: "Job title / Role", key: "jobTitle", placeholder: "e.g. VLSI Engineer, Student" },
-          ].map((field) => (
+        <div style={{ padding: "0 26px 24px", display: "flex", flexDirection: "column", gap: 14 }}>
+          {ROLE_FIELDS.map((field, i) => (
             <div key={field.key}>
-              <div style={{ fontSize: "11px", fontWeight: "600", color: "#6b849e", textTransform: "uppercase", letterSpacing: "0.8px", marginBottom: "5px" }}>{field.label}</div>
-              <input value={onboardingData[field.key]}
+              <label htmlFor={`onboarding-${field.key}`} style={OB.label}>{field.label}</label>
+              <input id={`onboarding-${field.key}`} autoFocus={i === 0} autoComplete={field.autoComplete}
+                value={onboardingData[field.key]}
                 onChange={(e) => setOnboardingData((d) => ({ ...d, [field.key]: e.target.value }))}
-                placeholder={field.placeholder}
-                style={{ width: "100%", padding: "8px 12px", background: "#0d1320", border: "1px solid #243250", borderRadius: "6px", color: "#d8e4f0", fontSize: "13px", fontFamily: "'IBM Plex Sans', sans-serif", outline: "none" }}
-                onFocus={(e) => (e.target.style.borderColor = "rgba(59,158,255,0.5)")}
-                onBlur={(e) => (e.target.style.borderColor = "#243250")} />
+                placeholder={field.placeholder} style={OB.input}
+                onFocus={(e) => (e.target.style.borderColor = "var(--accent)")}
+                onBlur={(e) => (e.target.style.borderColor = "var(--strong)")} />
             </div>
           ))}
 
-          <div>
-            <div style={{ fontSize: "11px", fontWeight: "600", color: "#6b849e", textTransform: "uppercase", letterSpacing: "0.8px", marginBottom: "8px" }}>What will you use RTL Copilot for?</div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-              {["Learning RTL", "Prototyping", "Teaching", "Research", "Production design", "Just exploring"].map((opt) => {
-                const isSelected = onboardingData.purpose.includes(opt);
+          <div role="group" aria-labelledby="onboarding-purpose">
+            <div id="onboarding-purpose" style={{ ...OB.label, marginBottom: 8 }}>What will you use RTLCopilot for?</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              {PURPOSES.map((opt) => {
+                const on = selected.includes(opt);
                 return (
-                  <button key={opt}
-                    onClick={() => setOnboardingData((d) => ({
-                      ...d,
-                      purpose: isSelected
-                        ? d.purpose.replace(opt, "").replace(/,\s*,/, ",").replace(/^,|,$/, "").trim()
-                        : d.purpose ? `${d.purpose}, ${opt}` : opt,
-                    }))}
-                    style={{ padding: "5px 12px", borderRadius: "100px", fontSize: "12px", cursor: "pointer", fontFamily: "'IBM Plex Sans', sans-serif", background: isSelected ? "rgba(59,158,255,0.15)" : "#0d1320", border: `1px solid ${isSelected ? "rgba(59,158,255,0.5)" : "#243250"}`, color: isSelected ? "#3b9eff" : "#6b849e", transition: "all 0.12s" }}>
+                  <button key={opt} type="button" aria-pressed={on} onClick={() => togglePurpose(opt)}
+                    style={{ padding: "6px 13px", borderRadius: 999, fontSize: 13, cursor: "pointer", fontFamily: "inherit",
+                      background: on ? "color-mix(in srgb, var(--accent) 14%, transparent)" : "var(--app)",
+                      border: `1px solid ${on ? "var(--accent)" : "var(--strong)"}`,
+                      color: on ? "var(--accent-ink)" : "var(--ink)", fontWeight: on ? 600 : 400 }}>
                     {opt}
                   </button>
                 );
@@ -95,13 +110,13 @@ export const OnboardingModal = ({ showOnboarding, onboardingData, setOnboardingD
             </div>
           </div>
 
-          <div style={{ display: "flex", gap: "8px", marginTop: "4px" }}>
-            <button disabled={onboardingSubmitting} onClick={handleSubmit}
-              style={{ flex: 1, height: "38px", background: "#3b9eff22", border: "1px solid #3b9eff55", borderRadius: "6px", cursor: onboardingSubmitting ? "not-allowed" : "pointer", fontSize: "13px", fontWeight: "600", color: "#3b9eff", transition: "all 0.15s" }}>
-              {onboardingSubmitting ? "Saving…" : "Let's go →"}
+          <div style={{ display: "flex", gap: 10, marginTop: 6 }}>
+            <button type="button" disabled={onboardingSubmitting} onClick={handleSubmit}
+              style={{ flex: 1, height: 40, background: "var(--accent)", border: "1px solid var(--accent)", borderRadius: 6, cursor: onboardingSubmitting ? "not-allowed" : "pointer", opacity: onboardingSubmitting ? 0.7 : 1, fontSize: 14, fontWeight: 600, color: "#fff", fontFamily: "inherit" }}>
+              {onboardingSubmitting ? "Saving…" : "Get started"}
             </button>
-            <button onClick={() => setShowOnboarding(false)}
-              style={{ height: "38px", padding: "0 14px", background: "none", border: "1px solid #1c2840", borderRadius: "6px", cursor: "pointer", fontSize: "12px", color: "#6b849e" }}>
+            <button type="button" onClick={() => setShowOnboarding(false)}
+              style={{ height: 40, padding: "0 18px", background: "transparent", border: "1px solid var(--strong)", borderRadius: 6, cursor: "pointer", fontSize: 14, color: "var(--ink)", fontFamily: "inherit" }}>
               Skip
             </button>
           </div>
@@ -110,7 +125,6 @@ export const OnboardingModal = ({ showOnboarding, onboardingData, setOnboardingD
     </div>
   );
 };
-
 export const FeedbackModal = ({
   isFeedbackOpen, setIsFeedbackOpen,
   feedbackRating, setFeedbackRating,
