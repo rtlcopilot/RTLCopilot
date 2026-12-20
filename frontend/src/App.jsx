@@ -35,7 +35,7 @@ import StartScreen from "./workbench/StartScreen";
 import BottomPanel from "./components/BottomPanel";
 import WaveformViewer from "./components/WaveformViewer";
 import AiSidebar from "./components/AiSidebar";
-import { AuthModal, OnboardingModal, FeedbackModal, ByokModal } from "./components/Modals";
+import { AuthModal, SignInGate, OnboardingModal, FeedbackModal, ByokModal } from "./components/Modals";
 import CustomBlockModal from "./components/CustomBlockModal";
 
 let _onboardingShownThisSession = false;
@@ -1174,7 +1174,7 @@ export default function App() {
 
 
   if (!hasEntered) {
-    return <StartScreen hasDesign={nodes.length > 0} offline={OFFLINE_MODE} projects={projects} projectsLoading={projectsLoading}
+    return <StartScreen hasDesign={nodes.length > 0} offline={OFFLINE_MODE} user={user} onSignIn={handleSignIn} projects={projects} projectsLoading={projectsLoading}
       onEnter={() => setHasEntered(true)} onDescribe={() => {setHasEntered(true);setIsAiOpen(true);}}
       onOpenProject={async project => {await loadProject(project);setHasEntered(true);}}
       onRefresh={fetchProjects} onDocs={() => setCurrentPage("docs")} />;
@@ -1184,21 +1184,7 @@ export default function App() {
     <div style={{ width: "100vw", height: "100vh", display: "flex", flexDirection: "column", fontFamily: T.fontUI, background: T.bg1, color: T.textPrimary }}>
 
       {/* Sign-in gate */}
-      {!user && (
-        <div style={{ position: "fixed", inset: 0, zIndex: 3000, background: "#080c14", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", fontFamily: T.fontUI }}>
-          <div style={{ textAlign: "center" }}>
-            <div style={{ fontSize: "28px", fontWeight: "700", color: T.textPrimary, marginBottom: "8px" }}>RTL <span style={{ color: T.blue }}>Copilot</span></div>
-            <div style={{ fontSize: "14px", color: T.textMuted, marginBottom: "32px" }}>Sign in to access the canvas</div>
-            <button onClick={() => setIsAuthOpen(true)}
-              style={{ padding: "10px 28px", fontSize: "14px", fontWeight: "600", background: `linear-gradient(135deg, ${T.blue}22, ${T.violet}22)`, border: `1px solid ${T.blue}55`, borderRadius: T.r8, color: T.blue, cursor: "pointer", fontFamily: T.fontUI }}>
-              Sign in with Google
-            </button>
-            <div style={{ marginTop: "16px" }}>
-              <button onClick={() => setHasEntered(false)} style={{ background: "none", border: "none", color: T.textMuted, fontSize: "12px", cursor: "pointer", fontFamily: T.fontUI }}>← Back to home</button>
-            </div>
-          </div>
-        </div>
-      )}
+      {!user && <SignInGate onSignIn={handleSignIn} onBack={() => setHasEntered(false)} />}
 
       <EditorWorkbench offline={OFFLINE_MODE}
         controls={{physicalRequest, projectSession: artifacts.projectSession, modalOpen: isAuthOpen || showOnboarding || isCustomBlockOpen || isByokOpen || isFeedbackOpen, setHasEntered, setCurrentPage, user, isAiOpen, setIsAiOpen, byokKey, setIsByokOpen,

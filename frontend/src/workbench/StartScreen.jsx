@@ -20,6 +20,8 @@ export default function StartScreen({
   offline,
   onDocs,
   hasDesign = false,
+  user = null,
+  onSignIn,
 }) {
   const { theme, setTheme } = useWorkbenchTheme();
   return (
@@ -30,6 +32,11 @@ export default function StartScreen({
           <span>RTLCopilot</span>
         </span>
         <div style={{ display: "flex", gap: 10 }}>
+          {!offline && !user && onSignIn && (
+            <button className="wb-button" onClick={onSignIn}>
+              Sign in
+            </button>
+          )}
           <button className="wb-button wb-quiet" onClick={onDocs}>
             <BookOpen size={15} />
             Documentation
