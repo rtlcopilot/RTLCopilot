@@ -1,29 +1,71 @@
 import React from "react";
 import { T } from "../constants";
+import BrandMark from "../workbench/BrandMark";
 import { API_BASE } from "../config";
+
+const GoogleMark = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
+);
+
+const googleButtonStyle = { width: "100%", height: 42, display: "flex", alignItems: "center", justifyContent: "center", gap: 10, background: "var(--raised)", border: "1px solid var(--strong)", borderRadius: 6, color: "var(--ink)", fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" };
+const quietButtonStyle = { background: "none", border: "none", color: "var(--muted)", fontSize: 13, cursor: "pointer", fontFamily: "inherit", padding: "8px 12px" };
 
 export const AuthModal = ({ isOpen, onClose, handleSignIn }) => {
   if (!isOpen) return null;
   return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(5,8,15,0.9)", backdropFilter: "blur(10px)", zIndex: 3000, display: "flex", justifyContent: "center", alignItems: "center" }}>
-      <div style={{ background: T.bg3, border: `1px solid ${T.border1}`, borderRadius: T.r12, width: "400px", padding: "32px", boxShadow: "0 24px 60px rgba(0,0,0,0.7)" }}>
-        <div style={{ textAlign: "center", marginBottom: "24px" }}>
-          <div style={{ fontSize: "22px", fontWeight: "700", color: T.textPrimary, marginBottom: "8px" }}>Sign in to RTL Copilot</div>
-          <div style={{ fontSize: "13px", color: T.textMuted }}>Save your designs to the cloud and access them anywhere</div>
+    <div style={{ position: "fixed", inset: 0, background: "color-mix(in srgb, var(--app) 72%, transparent)", backdropFilter: "blur(6px)", zIndex: 3000, display: "flex", justifyContent: "center", alignItems: "center", padding: 16 }}>
+      <div role="dialog" aria-modal="true" aria-labelledby="auth-title"
+        onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}
+        style={{ background: "var(--panel)", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 10, width: 400, maxWidth: "100%", padding: 28, boxShadow: "0 24px 60px rgba(0,0,0,0.28)" }}>
+        <h2 id="auth-title" style={{ margin: 0, fontSize: 20, fontWeight: 650, letterSpacing: "-0.3px" }}>Sign in to RTLCopilot</h2>
+        <p style={{ margin: "6px 0 22px", fontSize: 14, lineHeight: 1.5, color: "var(--muted)" }}>
+          Save your designs to your account and open them from anywhere.
+        </p>
+        <button type="button" autoFocus onClick={handleSignIn} style={googleButtonStyle}>
+          <GoogleMark /> Continue with Google
+        </button>
+        <div style={{ textAlign: "center", marginTop: 10 }}>
+          <button type="button" onClick={onClose} style={quietButtonStyle}>Cancel</button>
         </div>
-        <button onClick={handleSignIn}
-          style={{ width: "100%", padding: "12px", background: `linear-gradient(135deg, ${T.blue}22, ${T.violet}22)`, border: `1px solid ${T.blue}55`, borderRadius: T.r8, color: T.textPrimary, fontSize: "15px", fontWeight: "600", cursor: "pointer", fontFamily: T.fontUI, display: "flex", alignItems: "center", justifyContent: "center", gap: "10px" }}>
-          <svg width="18" height="18" viewBox="0 0 24 24"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
-          Continue with Google
-        </button>
-        <button onClick={onClose}
-          style={{ width: "100%", marginTop: "12px", padding: "10px", background: "transparent", border: `1px solid ${T.border2}`, borderRadius: T.r8, color: T.textMuted, fontSize: "13px", cursor: "pointer", fontFamily: T.fontUI }}>
-          Cancel
-        </button>
       </div>
     </div>
   );
 };
+
+export const SignInGate = ({ onSignIn, onBack }) => (
+  <div role="dialog" aria-modal="true" aria-labelledby="gate-title"
+    style={{ position: "fixed", inset: 0, zIndex: 3000, background: "var(--app)", color: "var(--ink)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+    <div style={{ width: 360, maxWidth: "100%", textAlign: "center" }}>
+      <div style={{ display: "inline-flex", alignItems: "center", gap: 10, marginBottom: 22 }}>
+        <BrandMark size={34} />
+        <span style={{ fontSize: 22, fontWeight: 650, letterSpacing: "-0.3px" }}>RTLCopilot</span>
+      </div>
+      <h1 id="gate-title" style={{ margin: 0, fontSize: 20, fontWeight: 650, letterSpacing: "-0.3px" }}>Sign in to open the canvas</h1>
+      <p style={{ margin: "6px 0 24px", fontSize: 14, lineHeight: 1.5, color: "var(--muted)" }}>
+        Your designs are saved to your account.
+      </p>
+      <button type="button" autoFocus onClick={onSignIn} style={googleButtonStyle}>
+        <GoogleMark /> Continue with Google
+      </button>
+      <div style={{ marginTop: 10 }}>
+        <button type="button" onClick={onBack} style={quietButtonStyle}>Back to home</button>
+      </div>
+    </div>
+  </div>
+);
+
+const OB = {
+  overlay: { position: "fixed", inset: 0, background: "color-mix(in srgb, var(--app) 72%, transparent)", backdropFilter: "blur(6px)", zIndex: 3000, display: "flex", justifyContent: "center", alignItems: "center", padding: 16 },
+  dialog: { background: "var(--panel)", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 10, width: 480, maxWidth: "100%", maxHeight: "100%", overflowY: "auto", boxShadow: "0 24px 60px rgba(0,0,0,0.28)", accentColor: "var(--accent)" },
+  label: { display: "block", fontSize: 12, fontWeight: 600, color: "var(--muted)", marginBottom: 6 },
+  input: { width: "100%", padding: "9px 11px", background: "var(--app)", border: "1px solid var(--strong)", borderRadius: 6, color: "var(--ink)", fontSize: 14, fontFamily: "inherit", outline: "none", boxSizing: "border-box" },
+};
+const ROLE_FIELDS = [
+  { label: "Your name", key: "name", placeholder: "Ada Lovelace", autoComplete: "name" },
+  { label: "Organization or college", key: "org", placeholder: "Your university or company", autoComplete: "organization" },
+  { label: "Role", key: "jobTitle", placeholder: "VLSI engineer, student, researcher", autoComplete: "organization-title" },
+];
+const PURPOSES = ["Learning RTL", "Prototyping", "Teaching", "Research", "Production design", "Just exploring"];
 
 export const OnboardingModal = ({ showOnboarding, onboardingData, setOnboardingData, onboardingSubmitting, setOnboardingSubmitting, user, setShowOnboarding }) => {
   if (!showOnboarding) return null;
@@ -50,44 +92,46 @@ export const OnboardingModal = ({ showOnboarding, onboardingData, setOnboardingD
     }
   };
 
+  const selected = onboardingData.purpose ? onboardingData.purpose.split(",").map((p) => p.trim()).filter(Boolean) : [];
+  const togglePurpose = (opt) => setOnboardingData((d) => {
+    const cur = d.purpose ? d.purpose.split(",").map((p) => p.trim()).filter(Boolean) : [];
+    return { ...d, purpose: (cur.includes(opt) ? cur.filter((p) => p !== opt) : [...cur, opt]).join(", ") };
+  });
+
   return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(5,8,15,0.9)", backdropFilter: "blur(10px)", zIndex: 3000, display: "flex", justifyContent: "center", alignItems: "center" }}>
-      <div style={{ background: "#111827", border: "1px solid #1c2840", borderRadius: "12px", width: "460px", boxShadow: "0 24px 60px rgba(0,0,0,0.7)" }}>
-        <div style={{ padding: "20px 24px 0" }}>
-          <div style={{ fontSize: "20px", fontWeight: "700", color: "#d8e4f0", marginBottom: "6px" }}>Welcome to RTL Copilot 👋</div>
-          <div style={{ fontSize: "13px", color: "#6b849e", marginBottom: "20px" }}>Quick intro — takes 30 seconds. Helps us build a better tool.</div>
+    <div style={OB.overlay}>
+      <div role="dialog" aria-modal="true" aria-labelledby="onboarding-title" style={OB.dialog}
+        onKeyDown={(e) => { if (e.key === "Escape") setShowOnboarding(false); }}>
+        <div style={{ padding: "24px 26px 0" }}>
+          <h2 id="onboarding-title" style={{ margin: 0, fontSize: 20, fontWeight: 650, letterSpacing: "-0.3px" }}>Welcome to RTLCopilot</h2>
+          <p style={{ margin: "6px 0 20px", fontSize: 14, lineHeight: 1.5, color: "var(--muted)" }}>
+            A few optional questions. They take about 30 seconds and help us build a better tool.
+          </p>
         </div>
-        <div style={{ padding: "0 24px 24px", display: "flex", flexDirection: "column", gap: "12px" }}>
-          {[
-            { label: "Your name", key: "name", placeholder: "e.g. Suchit Tomar" },
-            { label: "Organization / College", key: "org", placeholder: "e.g. IIT Bombay / Qualcomm" },
-            { label: "Job title / Role", key: "jobTitle", placeholder: "e.g. VLSI Engineer, Student" },
-          ].map((field) => (
+        <div style={{ padding: "0 26px 24px", display: "flex", flexDirection: "column", gap: 14 }}>
+          {ROLE_FIELDS.map((field, i) => (
             <div key={field.key}>
-              <div style={{ fontSize: "11px", fontWeight: "600", color: "#6b849e", textTransform: "uppercase", letterSpacing: "0.8px", marginBottom: "5px" }}>{field.label}</div>
-              <input value={onboardingData[field.key]}
+              <label htmlFor={`onboarding-${field.key}`} style={OB.label}>{field.label}</label>
+              <input id={`onboarding-${field.key}`} autoFocus={i === 0} autoComplete={field.autoComplete}
+                value={onboardingData[field.key]}
                 onChange={(e) => setOnboardingData((d) => ({ ...d, [field.key]: e.target.value }))}
-                placeholder={field.placeholder}
-                style={{ width: "100%", padding: "8px 12px", background: "#0d1320", border: "1px solid #243250", borderRadius: "6px", color: "#d8e4f0", fontSize: "13px", fontFamily: "'IBM Plex Sans', sans-serif", outline: "none" }}
-                onFocus={(e) => (e.target.style.borderColor = "rgba(59,158,255,0.5)")}
-                onBlur={(e) => (e.target.style.borderColor = "#243250")} />
+                placeholder={field.placeholder} style={OB.input}
+                onFocus={(e) => (e.target.style.borderColor = "var(--accent)")}
+                onBlur={(e) => (e.target.style.borderColor = "var(--strong)")} />
             </div>
           ))}
 
-          <div>
-            <div style={{ fontSize: "11px", fontWeight: "600", color: "#6b849e", textTransform: "uppercase", letterSpacing: "0.8px", marginBottom: "8px" }}>What will you use RTL Copilot for?</div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-              {["Learning RTL", "Prototyping", "Teaching", "Research", "Production design", "Just exploring"].map((opt) => {
-                const isSelected = onboardingData.purpose.includes(opt);
+          <div role="group" aria-labelledby="onboarding-purpose">
+            <div id="onboarding-purpose" style={{ ...OB.label, marginBottom: 8 }}>What will you use RTLCopilot for?</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              {PURPOSES.map((opt) => {
+                const on = selected.includes(opt);
                 return (
-                  <button key={opt}
-                    onClick={() => setOnboardingData((d) => ({
-                      ...d,
-                      purpose: isSelected
-                        ? d.purpose.replace(opt, "").replace(/,\s*,/, ",").replace(/^,|,$/, "").trim()
-                        : d.purpose ? `${d.purpose}, ${opt}` : opt,
-                    }))}
-                    style={{ padding: "5px 12px", borderRadius: "100px", fontSize: "12px", cursor: "pointer", fontFamily: "'IBM Plex Sans', sans-serif", background: isSelected ? "rgba(59,158,255,0.15)" : "#0d1320", border: `1px solid ${isSelected ? "rgba(59,158,255,0.5)" : "#243250"}`, color: isSelected ? "#3b9eff" : "#6b849e", transition: "all 0.12s" }}>
+                  <button key={opt} type="button" aria-pressed={on} onClick={() => togglePurpose(opt)}
+                    style={{ padding: "6px 13px", borderRadius: 999, fontSize: 13, cursor: "pointer", fontFamily: "inherit",
+                      background: on ? "color-mix(in srgb, var(--accent) 14%, transparent)" : "var(--app)",
+                      border: `1px solid ${on ? "var(--accent)" : "var(--strong)"}`,
+                      color: on ? "var(--accent-ink)" : "var(--ink)", fontWeight: on ? 600 : 400 }}>
                     {opt}
                   </button>
                 );
@@ -95,13 +139,13 @@ export const OnboardingModal = ({ showOnboarding, onboardingData, setOnboardingD
             </div>
           </div>
 
-          <div style={{ display: "flex", gap: "8px", marginTop: "4px" }}>
-            <button disabled={onboardingSubmitting} onClick={handleSubmit}
-              style={{ flex: 1, height: "38px", background: "#3b9eff22", border: "1px solid #3b9eff55", borderRadius: "6px", cursor: onboardingSubmitting ? "not-allowed" : "pointer", fontSize: "13px", fontWeight: "600", color: "#3b9eff", transition: "all 0.15s" }}>
-              {onboardingSubmitting ? "Saving…" : "Let's go →"}
+          <div style={{ display: "flex", gap: 10, marginTop: 6 }}>
+            <button type="button" disabled={onboardingSubmitting} onClick={handleSubmit}
+              style={{ flex: 1, height: 40, background: "var(--accent)", border: "1px solid var(--accent)", borderRadius: 6, cursor: onboardingSubmitting ? "not-allowed" : "pointer", opacity: onboardingSubmitting ? 0.7 : 1, fontSize: 14, fontWeight: 600, color: "#fff", fontFamily: "inherit" }}>
+              {onboardingSubmitting ? "Saving…" : "Get started"}
             </button>
-            <button onClick={() => setShowOnboarding(false)}
-              style={{ height: "38px", padding: "0 14px", background: "none", border: "1px solid #1c2840", borderRadius: "6px", cursor: "pointer", fontSize: "12px", color: "#6b849e" }}>
+            <button type="button" onClick={() => setShowOnboarding(false)}
+              style={{ height: 40, padding: "0 18px", background: "transparent", border: "1px solid var(--strong)", borderRadius: 6, cursor: "pointer", fontSize: 14, color: "var(--ink)", fontFamily: "inherit" }}>
               Skip
             </button>
           </div>
@@ -110,7 +154,6 @@ export const OnboardingModal = ({ showOnboarding, onboardingData, setOnboardingD
     </div>
   );
 };
-
 export const FeedbackModal = ({
   isFeedbackOpen, setIsFeedbackOpen,
   feedbackRating, setFeedbackRating,

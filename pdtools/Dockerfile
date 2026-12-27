@@ -8,6 +8,12 @@ RUN pip3 install --no-cache-dir volare && \
 
 RUN pip3 install --no-cache-dir fastapi uvicorn jinja2
 
+# Layout previews run `klayout -b` with KLayout's own system Python, so both
+# KLayout and Pillow must come from apt rather than the ORFS pip environment.
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends klayout python3-pil && \
+    rm -rf /var/lib/apt/lists/*
+
 WORKDIR /work
 COPY api.py /app/api.py
 COPY pd_verification.py /app/pd_verification.py

@@ -1,0 +1,53 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Physical Design colour channels, mirrored from the workbench tokens in
+   workbench/theme.css (Tailwind needs r g b triplets for opacity modifiers). */
+.pd-root {
+  --pd-app: 246 245 241;
+  --pd-panel: 255 255 255;
+  --pd-raised: 255 255 255;
+  --pd-sunken: 241 239 234;
+  --pd-line: 228 226 220;
+  --pd-strong: 220 217 209;
+  --pd-ink: 21 23 26;
+  --pd-muted: 91 94 102;
+  --pd-quiet: 107 110 117;
+  --pd-accent: 194 85 45;
+  --pd-accent-ink: 168 69 42;
+  --pd-wash: 243 230 223;
+  --pd-ok: 36 97 58;
+  --pd-warn: 138 90 16;
+  --pd-err: 168 48 31;
+  font-family: Inter, system-ui, sans-serif;
+  color: rgb(var(--pd-ink));
+}
+:root[data-theme="dark"] .pd-root {
+  --pd-app: 17 18 20;
+  --pd-panel: 23 24 27;
+  --pd-raised: 29 31 35;
+  --pd-sunken: 12 13 15;
+  --pd-line: 42 44 49;
+  --pd-strong: 52 54 60;
+  --pd-ink: 236 234 229;
+  --pd-muted: 163 165 171;
+  --pd-quiet: 139 141 147;
+  --pd-accent-ink: 224 134 92;
+  --pd-wash: 58 36 24;
+  --pd-ok: 127 209 160;
+  --pd-warn: 232 201 122;
+  --pd-err: 242 160 147;
+}
+.pd-root .font-mono { font-family: "Ioskeley Mono", ui-monospace, monospace; }
+
+/* The parts of Tailwind's preflight this page relies on, scoped to the page. */
+.pd-root *, .pd-root ::before, .pd-root ::after {
+  border-width: 0;
+  border-style: solid;
+  border-color: rgb(var(--pd-line));
+}
+.pd-root button { background: transparent; color: inherit; cursor: pointer; text-align: inherit; }
+.pd-root button:disabled { cursor: default; }
+.pd-root input, .pd-root select, .pd-root textarea { background: transparent; color: inherit; }
+.pd-root svg { display: block; }

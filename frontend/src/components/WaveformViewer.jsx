@@ -1,7 +1,10 @@
+import SimulationConsole from "../workbench/SimulationConsole";
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { T } from "../constants";
+import { useWorkbenchTheme } from "../workbench/ThemeProvider";
 
 const WaveformViewer = ({ data, waveformHeight, setWaveformHeight, onClose }) => {
+  const { theme } = useWorkbenchTheme();
   const canvasRef      = useRef(null);
   const overlayRef     = useRef(null);
   const sigListRef     = useRef(null);
@@ -162,7 +165,7 @@ const WaveformViewer = ({ data, waveformHeight, setWaveformHeight, onClose }) =>
       ctx.lineTo(width, rowY + rowHeight - 0.5);
       ctx.stroke();
     });
-  }, [data, visibleSignals, zoomLevel, canvasReady]);
+  }, [theme, data, visibleSignals, zoomLevel, canvasReady]);
 
   useEffect(() => {
     if (!overlayRef.current || !data?.waveform) return;
@@ -178,7 +181,7 @@ const WaveformViewer = ({ data, waveformHeight, setWaveformHeight, onClose }) =>
     ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, oc.height); ctx.stroke();
     ctx.setLineDash([]);
     const label = `${cursorTime} ns`;
-    ctx.font = `10px 'JetBrains Mono', monospace`;
+    ctx.font = `10px 'Ioskeley Mono', monospace`;
     const tw = ctx.measureText(label).width;
     const bx = Math.min(x + 4, oc.width - tw - 10);
     ctx.fillStyle = `${T.bg3}f0`;
@@ -366,12 +369,7 @@ const WaveformViewer = ({ data, waveformHeight, setWaveformHeight, onClose }) =>
         </div>
       </div>
 
-      {/* Console strip */}
-      {data.console_output && (
-        <div style={{ height: "60px", flexShrink: 0, background: T.bg0, borderTop: `1px solid ${T.border0}`, padding: "6px 14px", overflowY: "auto" }}>
-          <pre style={{ margin: 0, fontFamily: T.fontMono, fontSize: "10px", color: T.textSecondary, lineHeight: "1.5" }}>{data.console_output}</pre>
-        </div>
-      )}
+      <SimulationConsole text={data.console_output} />
     </div>
   );
 };

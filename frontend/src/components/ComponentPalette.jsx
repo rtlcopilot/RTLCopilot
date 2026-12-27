@@ -2,15 +2,22 @@ import React from "react";
 import { T } from "../constants";
 import { COMPONENT_CATEGORIES } from "../componentCategories";
 
-const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onCreateCustomBlock, onDeleteCustomBlock }) => {
+const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onCreateCustomBlock, onDeleteCustomBlock, embedded = false }) => {
   const [collapsed, setCollapsed] = React.useState({});
   const [myBlocksCollapsed, setMyBlocksCollapsed] = React.useState(false);
   const [sidebarOpen, setSidebarOpen] = React.useState(true);
+  const [query, setQuery] = React.useState("");
+  const q = query.trim().toLowerCase();
+  const matches = (label) => !q || label.toLowerCase().includes(q);
+  const visibleCategories = COMPONENT_CATEGORIES
+    .map((cat) => ({ cat, items: cat.items.filter((i) => matches(i.label) || (q && cat.label.toLowerCase().includes(q))) }))
+    .filter((x) => x.items.length > 0);
+  const visibleCustom = customBlocks.filter((b) => matches(b.name));
 
   const toggle = (label) =>
     setCollapsed((prev) => ({ ...prev, [label]: !prev[label] }));
 
-  const MY_BLOCKS_COLOR = "#a78bfa"; 
+  const MY_BLOCKS_COLOR = T.categoryCustom;
 
   return (
     <div
@@ -28,7 +35,7 @@ const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onC
       }}
     >
       {/* Toggle button */}
-      <button
+      {!embedded && <button
         onClick={() => setSidebarOpen((o) => !o)}
         style={{
           position: "absolute",
@@ -63,7 +70,7 @@ const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onC
           <line x1="2" y1="8"  x2="14" y2="8"  stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
           <line x1="2" y1="12" x2="14" y2="12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
-      </button>
+      </button>}
 
       {sidebarOpen && (
         <>
@@ -108,6 +115,24 @@ const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onC
             </button>
           </div>
 
+          <div className="wb-library-search">
+            <input
+              type="search"
+              aria-label="Search blocks"
+              placeholder="Search blocks…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === "Escape") setQuery("");
+                if (e.key === "Enter" && visibleCategories[0]) { setSelected(visibleCategories[0].items[0]); }
+              }}
+            />
+          </div>
+          {q && visibleCategories.length === 0 && visibleCustom.length === 0 && (
+            <div style={{ padding: "10px 14px", fontSize: "12px", color: T.textMuted }}>No blocks match “{query}”.</div>
+          )}
+
           {/* ── My Blocks category ── */}
           <div style={{ borderBottom: `1px solid ${T.border0}` }}>
             <button
@@ -121,7 +146,7 @@ const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onC
                 background: "transparent",
                 border: "none",
                 cursor: "pointer",
-                color: MY_BLOCKS_COLOR,
+                color: T.textSecondary,
                 fontSize: "11px",
                 fontWeight: "800",
                 letterSpacing: "1px",
@@ -149,7 +174,7 @@ const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onC
               }}>▾</span>
             </button>
 
-            {!myBlocksCollapsed && (
+            {(q ? visibleCustom.length > 0 : !myBlocksCollapsed) && (
               <div style={{ paddingBottom: "4px" }}>
                 {/* Create new custom block button */}
                 <button
@@ -178,7 +203,7 @@ const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onC
                 </button>
 
                 {/* Saved custom blocks */}
-                {customBlocks.length === 0 && (
+                {customBlocks.length === 0 && !q && (
                   <div style={{
                     padding: "8px 14px 8px 28px",
                     fontSize: "11px", color: T.textMuted,
@@ -187,7 +212,7 @@ const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onC
                     No custom blocks yet. Create one above.
                   </div>
                 )}
-                {customBlocks.map((block) => {
+                {visibleCustom.map((block) => {
                   const isSelected = selected?.customBlockId === block.id;
                   const customItem = {
                     label: block.name,
@@ -209,6 +234,8 @@ const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onC
                       }}
                     >
                       <button
+                        draggable
+                        onDragStart={(e) => { setSelected(customItem); e.dataTransfer.setData("application/x-rtl-block", customItem.label || "block"); e.dataTransfer.effectAllowed = "copy"; }}
                         onClick={() => setSelected(customItem)}
                         onDoubleClick={() => { setSelected(customItem); onAdd(); }}
                         title={block.description || block.name}
@@ -269,7 +296,7 @@ const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onC
           </div>
 
           {/* ── Built-in categories ── */}
-          {COMPONENT_CATEGORIES.map((cat) => (
+          {visibleCategories.map(({ cat, items }) => (
             <div key={cat.label} style={{ borderBottom: `1px solid ${T.border0}` }}>
               <button
                 onClick={() => toggle(cat.label)}
@@ -282,7 +309,7 @@ const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onC
                   background: "transparent",
                   border: "none",
                   cursor: "pointer",
-                  color: cat.color,
+                  color: T.textSecondary,
                   fontSize: "11px",
                   fontWeight: "800",
                   letterSpacing: "1px",
@@ -307,13 +334,15 @@ const ComponentPalette = ({ selected, setSelected, onAdd, customBlocks = [], onC
                 </span>
               </button>
 
-              {!collapsed[cat.label] && (
+              {(q || !collapsed[cat.label]) && (
                 <div style={{ paddingBottom: "4px" }}>
-                  {cat.items.map((item) => {
+                  {items.map((item) => {
                     const isSelected = selected?.label === item.label;
                     return (
                       <button
                         key={item.label}
+                        draggable
+                        onDragStart={(e) => { setSelected(item); e.dataTransfer.setData("application/x-rtl-block", item.label); e.dataTransfer.effectAllowed = "copy"; }}
                         onClick={() => setSelected(item)}
                         onDoubleClick={() => { setSelected(item); onAdd(); }}
                         title="Click to select · Double-click to add"

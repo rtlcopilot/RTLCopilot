@@ -170,61 +170,111 @@ cd backend && python3 tests/test_port_contract.py
 
 ### Prerequisites
 
-- Python 3.10+
+- Git
 - Node.js 18+
-- [iverilog](https://steveicarus.github.io/iverilog/) v12.0+ installed and on PATH — Windows: [download installer](https://bleyer.org/icarus/)
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (for PD flow)
-- A free [Supabase](https://supabase.com) project (optional — not needed in offline mode)
-- An API key from OpenAI, Groq, or NVIDIA NIM (BYOK)
+- Python 3.10+ with `pip` and `venv`
 
----
-
-### 1. Clone
+### Fresh clone: base application
 
 ```bash
 git clone https://github.com/rtlcopilot/rtlcopilot.git
 cd rtlcopilot
+npm run setup
+npm run doctor
+npm run dev
 ```
 
----
+`setup` creates a repository-level `.venv`, installs the declared backend and
+frontend dependencies, and creates offline-mode environment files when they are
+missing. It is safe to rerun after success or an interrupted installation.
+Existing `backend/.env` and `frontend/.env` files are never edited or replaced.
+You do not need to activate `.venv` manually.
 
-### 2. Database
+On a fresh clone, the generated configuration is:
 
-> **Skip this step if using offline mode.**
+```dotenv
+# backend/.env
+OFFLINE_MODE=true
+ALLOWED_ORIGINS=http://localhost:5173
+```
 
-Run `schema.sql` in your Supabase project's SQL editor to create all required tables.
+```dotenv
+# frontend/.env
+VITE_OFFLINE_MODE=true
+VITE_API_URL=http://localhost:8080
+```
 
-Enable Google OAuth in your Supabase project:
-**Authentication → Providers → Google → Enable**
+These defaults enable the local canvas, offline project persistence, and
+Verilog generation without Supabase or an API key. Environment setup is still
+required, but `npm run setup` performs it automatically. To use existing online
+configuration instead, create both environment files before running setup; the
+command will preserve them.
 
----
+Use `npm run dev:web` when you want FastAPI and Vite in a browser without the
+Electron shell. Run the complete local verification suite with `npm test`.
 
-### 3. Backend
-
-**With Supabase (full mode):**
+If Python is installed under a nonstandard name or path, select it explicitly:
 
 ```bash
-cd backend
-cp .env.example .env   # Windows CMD: use "copy .env.example .env"
-# Fill in SUPABASE_URL and SUPABASE_SERVICE_KEY in .env
-pip install -r requirements.txt
-uvicorn api:app --port 8080
+RTLCOPILOT_PYTHON=/path/to/python npm run setup
 ```
 
-**Without Supabase (offline/contributor mode):**
+On Windows PowerShell:
+
+```powershell
+$env:RTLCOPILOT_PYTHON = "C:\Path To Python\python.exe"
+npm run setup
+```
+
+### Capability levels
+
+| Capability | Additional requirement | Base startup blocked when absent? |
+|---|---|---|
+| Canvas, offline projects, Verilog generation | Node.js 18+ and Python 3.10+ | Yes |
+| RTL simulation | [Icarus Verilog](https://steveicarus.github.io/iverilog/) v12+ on `PATH` | No |
+| AI generation and assistance | Provider key entered in the application | No |
+| Physical design | Docker Desktop/Engine with 8GB+ RAM | No |
+| Supabase-backed accounts/projects | Supabase project and matching env configuration | No |
+
+`npm run doctor` reports missing base requirements as **required action** and
+missing simulation, AI, or physical-design tools as **optional capability
+unavailable**. It never installs packages, stops port owners, or changes files.
+
+### Local services and ports
+
+| Service | Address | Started by |
+|---|---|---|
+| Vite frontend | `http://localhost:5173` | `npm run dev` or `npm run dev:web` |
+| Main FastAPI backend | `http://localhost:8080` | Electron or `npm run dev:web` |
+| Physical-design API | `http://localhost:7070` | Docker Compose or Electron on Windows, macOS, and Linux |
+
+Run `npm run doctor` before starting the application. Ports 5173 and 8080 must
+be available; the Docker PD flow additionally requires port 7070.
+
+### Manual fallback and troubleshooting
+
+The root commands are the canonical workflow. If you need to diagnose one layer
+independently, the equivalent offline commands are:
 
 ```bash
+# Terminal 1, from the repository root
+python -m venv .venv
+# Activate .venv using your shell's normal command, then:
+python -m pip install -r backend/requirements-dev.txt
 cd backend
-cp .env.example .env   # Windows CMD: use "copy .env.example .env"
-# Set OFFLINE_MODE=true in .env — no Supabase keys needed
-pip install -r requirements.txt
-uvicorn api:app --port 8080
+uvicorn api:app --reload --host 127.0.0.1 --port 8080
 ```
 
-Offline mode bypasses Google OAuth and uses a local JSON file for project
-storage. It is implemented in `backend/core.py` (`_OFFLINE_MODE`,
-`_get_current_user`, `_local_db_load` / `_local_db_save`). You still need an LLM
-API key in the Settings panel for AI features to work.
+```bash
+# Terminal 2, from the repository root
+npm ci --prefix frontend
+npm run dev:vite --prefix frontend
+```
+
+For this manual path, create `backend/.env` with `OFFLINE_MODE=true` and
+`ALLOWED_ORIGINS=http://localhost:5173`, and create `frontend/.env` with
+`VITE_OFFLINE_MODE=true` and `VITE_API_URL=http://localhost:8080`. Do not copy
+the online examples unchanged when you intend to work offline.
 
 **LLM timeouts.** Model calls default to a 90-second timeout with SDK-level
 retries disabled, so a slow or cold-starting endpoint fails readably instead of
@@ -236,42 +286,102 @@ LLM_TIMEOUT_SECONDS=120   # default 90
 LLM_MAX_RETRIES=0         # leave at 0; the pipeline handles retries itself
 ```
 
----
+### Optional physical-design tools
 
-### 4. Frontend
+The physical-design pipeline runs separately from the main backend in a Docker
+container containing OpenROAD, Yosys, KLayout, and the Sky130 PDK. Docker is not
+needed for the base application. For PD, install Docker Desktop or Docker
+Engine with Compose, allocate at least 8 GB of RAM, and make sure the Docker
+daemon is running.
+
+#### Electron desktop flow
+
+Start the desktop application normally:
 
 ```bash
-cd frontend
-cp .env.example .env # Windows CMD: use "copy .env.example .env"
-# Full mode: fill in VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, VITE_API_URL
-# Offline mode: set VITE_OFFLINE_MODE=true and VITE_API_URL=http://localhost:8080
-npm install
 npm run dev
 ```
 
----
+When you open **PD**, Electron checks Docker, pulls the image when it is
+missing, starts an RTLCopilot-owned container, waits for strict health
+readiness, and stops that exact container when you leave PD or quit. The
+checkout and its `pdtools/work/` directory are resolved from the current
+repository path on Windows, macOS, and Linux.
 
-### 5. PD tools (Docker)
+#### Browser flow with Docker Compose
 
-The physical design pipeline runs inside a Docker container with OpenROAD, Yosys, KLayout, and the Sky130 PDK pre-installed. The container is managed automatically by the Electron app — it starts when you open the Physical Design page and stops when you leave.
+From the repository root, pull and start the PD service:
 
 ```bash
-cd pdtools
-docker compose up
+docker compose -f pdtools/docker-compose.yml pull
+docker compose -f pdtools/docker-compose.yml up -d
 ```
 
-This pulls the pre-built `rtlcopilot/pd-tools:latest` image from Docker Hub (~9GB) and starts the PD server on port 7070.
+The first pull downloads the large `rtlcopilot/pd-tools:latest` image (up to
+approximately 9 GB). Confirm that the service is ready:
+
+```bash
+curl http://127.0.0.1:7070/health
+```
+
+PowerShell users can run:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:7070/health
+```
+
+A healthy service reports `"status": "ok"`. In a second terminal, start the
+browser application:
+
+```bash
+npm run dev:web
+```
+
+Open `http://localhost:5173`, then select **PD**. The PD API explicitly allows
+the two local Vite origins (`localhost:5173` and `127.0.0.1:5173`). No
+additional `.env` values are required for the standard local flow.
+
+Both Electron and Compose persist run artifacts under
+`pdtools/work/{run_id}/` on the host. The directory is gitignored. Both flows
+mount `api.py`, `pd_verification.py`, `verification_policy.json`, and
+`export_preview.py` from the checkout for contributor edits.
+
+To permit another explicit development origin, set a comma-separated
+`PD_ALLOWED_ORIGINS` value before recreating the Compose service. Wildcards are
+rejected:
+
+```bash
+PD_ALLOWED_ORIGINS=http://dev-host.example:5173 \
+  docker compose -f pdtools/docker-compose.yml up -d --force-recreate
+```
+
+Useful lifecycle commands, all run from the repository root:
+
+```bash
+# Follow PD service logs
+docker compose -f pdtools/docker-compose.yml logs -f
+
+# Show container state and port mapping
+docker compose -f pdtools/docker-compose.yml ps
+
+# Stop and remove the PD container and network; persisted work remains
+docker compose -f pdtools/docker-compose.yml down
+```
 
 > **Note:** Docker Desktop must have at least 8GB RAM allocated.
 > Settings → Resources → Memory → 8GB+
 
-**For contributors (live file editing without rebuilding the image):**
+If startup reports that port 7070 is already in use, do not stop an unknown
+process blindly. Check whether the PD service is already running with
+`docker compose -f pdtools/docker-compose.yml ps` or inspect the port owner,
+then stop that service or process before retrying.
 
-The Electron app mounts your local `pdtools/` files directly into the container so changes take effect immediately on container restart. You do not need to rebuild the Docker image during development.
+Electron and Compose intentionally use separate ownership models. Do not start
+Compose manually and then open the Electron PD page: Electron will report that
+port 7070 or the `rtlcopilot-pd` container name is already in use rather than
+stopping a service it does not own.
 
----
-
-### 6. Set your API key
+### Optional AI key
 
 Click **🔑 Settings** in the toolbar and enter your OpenAI / Groq / NVIDIA NIM key. All AI features use your own key — no credits system.
 

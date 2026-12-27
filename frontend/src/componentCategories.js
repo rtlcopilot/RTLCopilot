@@ -3,7 +3,7 @@ import { T } from "./constants";
 export const COMPONENT_CATEGORIES = [
   {
     label: "I / O",
-    color: T.blue,
+    get color() { return T.categoryIO; },
     items: [
       { label: "Input",  type: "input" },
       { label: "Output", type: "output" },
@@ -13,7 +13,7 @@ export const COMPONENT_CATEGORIES = [
   },
   {
     label: "Combinational",
-    color: "#a78bfa",
+    get color() { return T.categoryCombinational; },
     items: [
       { label: "Buffer",     type: "comb", op: "buf" },
       { label: "Add",        type: "comb", op: "add" },
@@ -30,7 +30,7 @@ export const COMPONENT_CATEGORIES = [
   },
   {
     label: "Routing",
-    color: "#34d399",
+    get color() { return T.categoryRouting; },
     items: [
       { label: "Bus Splitter", type: "splitter" },
       { label: "Bus Joiner",   type: "concatenator" },
@@ -39,7 +39,7 @@ export const COMPONENT_CATEGORIES = [
   },
   {
     label: "Sequential",
-    color: T.amber,
+    get color() { return T.categorySequential; },
     items: [
       { label: "Register",            type: "reg" },
       { label: "FSM State",           type: "fsm_state" },
@@ -50,7 +50,7 @@ export const COMPONENT_CATEGORIES = [
   },
   {
     label: "Arithmetic",
-    color: T.red,
+    get color() { return T.categoryArithmetic; },
     items: [
       { label: "Encoder",          type: "encoder",     op: "enc" },
       { label: "Decoder",          type: "decoder",     op: "dec" },
@@ -61,7 +61,7 @@ export const COMPONENT_CATEGORIES = [
   },
   {
     label: "Memory",
-    color: "#fb923c",
+    get color() { return T.categoryMemory; },
     items: [
       { label: "Sync FIFO",     type: "macro_fifo",  abstraction: "L1" },
       { label: "Dual-Port RAM", type: "macro_dpram", abstraction: "L1" },
@@ -69,7 +69,7 @@ export const COMPONENT_CATEGORIES = [
   },
   {
     label: "Utility",
-    color: T.cyan,
+    get color() { return T.categoryUtility; },
     items: [
       { label: "Edge Detector", type: "macro_edgedet",    abstraction: "L1" },
       { label: "Cfg Counter",   type: "macro_cfgcounter",  abstraction: "L1" },

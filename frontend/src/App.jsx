@@ -1,14 +1,25 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import ReactFlow, { Background, useNodesState, useEdgesState, addEdge } from "reactflow";
 import "reactflow/dist/style.css";
-import PDPage from "./PDPage";
+import { useWorkbenchTheme } from "./workbench/ThemeProvider";
 
 import { T, GLOBAL_CSS } from "./constants";
 import { GRID_X, GRID_Y, MAX_COLS } from "./constants";
-import { API_BASE, supabase } from "./config";
+import { API_BASE, OFFLINE_MODE, supabase } from "./config";
 
-const OFFLINE_MODE = import.meta.env.VITE_OFFLINE_MODE === "true";
 import { nextFreeIndex, detectLoops, stripNodeForSave } from "./utils";
+import { serializeGraph, sourceFingerprint } from "./workbench/graphSerialization.mjs";
+import useGraphController from "./workbench/useGraphController";
+import useArtifactController from "./workbench/useArtifactController";
+import { GRID, findFreePosition, snapPoint } from "./workbench/placement.mjs";
+import { copySelection, pasteClipboard } from "./workbench/clipboard.mjs";
+import { resolveShortcut } from "./workbench/shortcuts.mjs";
+import Toast from "./workbench/Toast";
+import SelectionInspector from "./workbench/SelectionInspector";
+import GeneratedCodeDocument from "./workbench/GeneratedCodeDocument";
+import ProjectSettingsDocument from "./workbench/ProjectSettingsDocument";
+import { createDocumentState, openDocument, closeDocument, resetDocuments, documentEmptyState } from "./workbench/documents.mjs";
+import { applyInspectorEdit, findInvalidConnections } from "./workbench/inspectorFields.mjs";
 import {
   loadPortContract,
   resolveWidth as pcResolveWidth,
@@ -20,16 +31,19 @@ import { COMPONENTS, COMPONENT_CATEGORIES } from "./componentCategories";
 import { nodeTypes, edgeTypes } from "./nodeTypes";
 
 import ComponentPalette from "./components/ComponentPalette";
-import Toolbar from "./components/Toolbar";
+import EditorWorkbench from "./workbench/EditorWorkbench";
+import StartScreen from "./workbench/StartScreen";
 import BottomPanel from "./components/BottomPanel";
 import WaveformViewer from "./components/WaveformViewer";
 import AiSidebar from "./components/AiSidebar";
-import { AuthModal, OnboardingModal, FeedbackModal, ByokModal } from "./components/Modals";
+import { AuthModal, SignInGate, OnboardingModal, FeedbackModal, ByokModal } from "./components/Modals";
 import CustomBlockModal from "./components/CustomBlockModal";
 
 let _onboardingShownThisSession = false;
+const EMPTY_FILES = Object.freeze({});
 
 export default function App() {
+  const { theme, preferences, updatePreferences } = useWorkbenchTheme();
   React.useEffect(() => {
     const id = "rtl-copilot-styles";
     if (document.getElementById(id)) return;
@@ -53,11 +67,12 @@ export default function App() {
   }, [_onEdgesChange]);
 
   const [selected, setSelected] = useState(COMPONENTS[0]);
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
 
-  const [verilogFiles,   setVerilogFiles]   = useState({});
   const [canonicalIR,    setCanonicalIR]    = useState(null);  
   const [activeRtlFile,  setActiveRtlFile]  = useState("top.v");
-  const [testbenchCode,  setTestbenchCode]  = useState(null);
+  const [docState, setDocState] = useState(createDocumentState);
   const [tbSteps,        setTbSteps]        = useState([{ time: 0, values: {} }]);
   const [tbConfig,       setTbConfig]       = useState({
     resetType: "sync", resetActive: "high",
@@ -89,22 +104,23 @@ export default function App() {
 
   const [showBottomPanel,    setShowBottomPanel]    = useState(false);
   const [activeTab,          setActiveTab]          = useState("rtl");
-  const [bottomPanelHeight,  setBottomPanelHeight]  = useState(340);
+  const [bottomPanelHeight,  setBottomPanelHeight]  = useState(() => preferences.bottomHeight);
   const [drcLogs,            setDrcLogs]            = useState([]);
 
 
   useEffect(() => { loadPortContract(); }, []);
 
-  const [simulationResult, setSimulationResult] = useState(null);
   const [showWaveform,     setShowWaveform]     = useState(false);
   const [simulating,       setSimulating]       = useState(false);
   const [waveformHeight,   setWaveformHeight]   = useState(420);
   const simRunSeqRef = useRef(0);
 
   const [toast, setToast] = useState(null);
+  const toastTimer = useRef(null);
   const showToast = (msg, type = "info") => {
     setToast({ msg, type });
-    setTimeout(() => setToast(null), 3000);
+    clearTimeout(toastTimer.current); // an older toast's timer must not dismiss this one early
+    toastTimer.current = setTimeout(() => setToast(null), 4000);
   };
 
   const [isFeedbackOpen,      setIsFeedbackOpen]      = useState(false);
@@ -117,23 +133,14 @@ export default function App() {
   const [feedbackBlockers,    setFeedbackBlockers]    = useState([]);
   const [feedbackWouldPay,    setFeedbackWouldPay]    = useState("");
 
-  const feedbackShownRef = useRef(new Set(
-    JSON.parse(localStorage.getItem("rtl_feedback_shown") || "[]")
-  ));
-
-  const triggerFeedback = (trigger) => {
-    if (feedbackShownRef.current.has(trigger)) return;
-    feedbackShownRef.current.add(trigger);
-    localStorage.setItem("rtl_feedback_shown",
-      JSON.stringify([...feedbackShownRef.current]));
-    setFeedbackTrigger(trigger);
+  // Feedback is only ever opened by the user (project menu / command palette).
+  const openFeedback = () => {
+    setFeedbackTrigger("manual");
     setFeedbackRating(0);
     setFeedbackText("");
-    setTimeout(() => setIsFeedbackOpen(true), 1800);
+    setIsFeedbackOpen(true);
   };
 
-  const [rtlReady,  setRtlReady]  = useState(false);
-  const [tbReady,   setTbReady]   = useState(false);
   const [isDirty,   setIsDirty]   = useState(false);
   const [isSaving,  setIsSaving]  = useState(false);
 
@@ -157,7 +164,10 @@ export default function App() {
   const [onboardingSubmitting, setOnboardingSubmitting] = useState(false);
 
   const [hasEntered,   setHasEntered]   = useState(false);
-  const [currentPage,  setCurrentPage]  = useState("app");
+  const [currentPage,  setCurrentPageRaw]  = useState("app");
+  const [physicalRequest, setPhysicalRequest] = useState(0);
+  // Physical Design is a workspace inside the shell, not a separate page.
+  const setCurrentPage = (page) => (page === "pd" ? setPhysicalRequest((n) => n + 1) : setCurrentPageRaw(page));
   const [isMobile,     setIsMobile]     = useState(() => window.innerWidth < 1024);
   const [rfInstance,   setRfInstance]   = useState(null);
 
@@ -278,10 +288,12 @@ export default function App() {
   const _resetCanvas = () => {
     setNodes([]); setEdges([]);
     setParams([{ name: "DATA_WIDTH", value: "8" }]);
-    setVerilogFiles({}); setTestbenchCode("");
-    setRtlReady(false); setTbReady(false);
+    graph.replaceProjectGraph();
+    artifacts.newProjectSession();
+    setDocState(resetDocuments());
+    setAiLoading(false);
     setCanonicalIR(null);
-    setSimulationResult(null); setShowWaveform(false); setWaveformHeight(420);
+    setShowWaveform(false); setWaveformHeight(420);
     // Clear DRC results too — otherwise a stale "combinational loop" message from
     // the previous circuit keeps blocking simulation of the new one.
     setDrcLogs([]);
@@ -321,7 +333,6 @@ export default function App() {
         showToast("Project saved!", "success");
         const saveCount = parseInt(localStorage.getItem("rtl_save_count") || "0") + 1;
         localStorage.setItem("rtl_save_count", saveCount);
-        if (saveCount === 3) triggerFeedback("project_saved");
       }
     } catch (e) {
       console.error("saveProject:", e);
@@ -331,26 +342,33 @@ export default function App() {
     }
   };
 
+  const loadSeqRef = useRef(0);
   const loadProject = async (proj) => {
     if (isDirty && nodes.length > 0) {
       if (!window.confirm("You have unsaved changes. Load anyway and lose them?")) return;
     }
+    const loadSeq = ++loadSeqRef.current;
     try {
       const headers = await _authHeaders();
       const res = await fetch(`${API_BASE}/projects/${proj.id}/load`, { headers });
+      if (loadSeq !== loadSeqRef.current) return; // a newer open request superseded this one
       if (res.status === 404) { showToast("Project not found", "error"); await fetchProjects(); return; }
       if (res.status === 403) { showToast("Access denied", "error"); return; }
       const d = await res.json();
+      if (loadSeq !== loadSeqRef.current) return;
       if (d.status === "ok" && d.project?.canvas) {
         const { nodes: ns, edges: es, params: ps } = d.project.canvas;
+        graph.replaceProjectGraph();
+        artifacts.newProjectSession();
+        setDocState(resetDocuments());
+        setAiLoading(false);
         setNodes((ns || []).map((n) => hydrateNode(n)));
         setEdges((es || []).map((e) => ({ ...e, type: e.data?.isFsm ? "fsm" : "smoothstep", animated: false })));
         if (ps) setParams(ps);
         setProjectName(d.project.name); setCurrentProjectId(proj.id);
-        setIsDirty(false); setRtlReady(false); setTbReady(false);
-        setVerilogFiles({}); setTestbenchCode("");
+        setIsDirty(false);
         setCanonicalIR(null);
-        setSimulationResult(null); setShowWaveform(false); setWaveformHeight(420);
+        setShowWaveform(false); setWaveformHeight(420);
         setDrcLogs([]);
         simRunSeqRef.current = 0;
         setVerifyHistory([]);
@@ -423,6 +441,178 @@ export default function App() {
     };
   }, [setNodes, setEdges, handleValueChange, _updateNodeField]);
 
+  // Rehydrate a history snapshot into live ReactFlow state (undo/redo).
+  const applySnapshot = useCallback((snap) => {
+    setCanonicalIR(null);
+    setNodes(snap.nodes.map((n) => hydrateNode(n)));
+    setEdges(snap.edges.map((e) => ({
+      ...e,
+      type: e.data?.isFsm ? "fsm" : "smoothstep",
+      animated: false,
+      style: { strokeWidth: 1.5, stroke: e.data?.isFsm ? T.purple : `${T.blue}cc` },
+    })));
+    setParams(snap.params.map((p) => ({ ...p })));
+    setIsDirty(true);
+  }, [hydrateNode, setNodes, setEdges]);
+
+  const graph = useGraphController({ nodes, edges, params, applySnapshot });
+
+  const sourceFp = useMemo(() => sourceFingerprint(serializeGraph({ nodes, edges, params })), [nodes, edges, params]);
+  const stimulusFp = useMemo(() => JSON.stringify({ tbSteps, tbConfig }), [tbSteps, tbConfig]);
+  const artifacts = useArtifactController({ sourceFp, stimulusFp, revision: graph.revision });
+
+  const verilogFiles  = artifacts.rtl?.content ?? EMPTY_FILES;
+  const testbenchCode = artifacts.testbench?.content ?? null;
+  const simulationResult = artifacts.simulation?.content ?? null;
+  const rtlReady = !!artifacts.rtl;
+  const tbReady  = !!artifacts.testbench;
+  const rtlStatus = artifacts.status.rtl;
+  const tbStatus  = artifacts.status.testbench;
+  const simStatus = artifacts.status.simulation;
+  const exportReady  = rtlStatus === "current" && Object.keys(verilogFiles).length > 0;
+  const exportReason = rtlStatus === "stale" ? "RTL is out of date — regenerate it to export."
+    : rtlStatus === "source-unverified" ? "RTL source could not be verified — regenerate it to export."
+    : "Generate RTL first.";
+  const simBlocked = rtlStatus !== "current" || tbStatus !== "current";
+  const simBlockedReason = rtlStatus !== "current" ? "RTL is out of date — regenerate it first." : "Testbench is out of date — regenerate it first.";
+
+
+  const acceptAiRtl = useCallback((files, aiNodes, aiEdges) => {
+    const fp = sourceFingerprint(serializeGraph({ nodes: aiNodes, edges: aiEdges, params }));
+    artifacts.setRtl(files, { sourceFingerprint: fp, stimulusFingerprint: null });
+  }, [params, artifacts]); // eslint-disable-line
+
+  // ── Inspector: selection, edits, and invalid-connection reporting ──────────
+  const portContractApi = useMemo(() => ({ canonical: pcCanonical, validHandles: pcValidHandles, resolveWidth: pcResolveWidth }), []);
+  const selection = useMemo(() => ({
+    nodeIds: nodes.filter((n) => n.selected).map((n) => n.id),
+    edgeIds: edges.filter((e) => e.selected).map((e) => e.id),
+  }), [nodes, edges]);
+  const invalidConnections = useMemo(() => findInvalidConnections(graph.snapshot, portContractApi), [graph.snapshot, portContractApi]);
+  const invalidEdgeIds = useMemo(() => new Set(invalidConnections.map((w) => w.edgeId)), [invalidConnections]);
+  const displayEdges = useMemo(() => invalidEdgeIds.size === 0 ? edges : edges.map((e) =>
+    invalidEdgeIds.has(e.id) ? { ...e, style: { ...(e.style || {}), stroke: T.red, strokeDasharray: "5 4" } } : e), [edges, invalidEdgeIds]);
+
+  const applyInspector = useCallback((sel, fieldId, value) => {
+    setCanonicalIR(null);
+    if (sel.nodeIds.length) setNodes((ns) => applyInspectorEdit({ selection: sel, fieldId, value, snapshot: { nodes: ns, edges: [], params: [] } }).nodes);
+    else setEdges((es) => applyInspectorEdit({ selection: sel, fieldId, value, snapshot: { nodes: [], edges: es, params: [] } }).edges);
+    setIsDirty(true);
+  }, [setNodes, setEdges]);
+
+  const deleteSelection = useCallback((sel) => {
+    const ids = new Set(sel.nodeIds);
+    const edgeIds = new Set(sel.edgeIds || []);
+    setCanonicalIR(null);
+    setNodes((ns) => ns.filter((n) => !ids.has(n.id)));
+    setEdges((es) => es.filter((e) => !ids.has(e.source) && !ids.has(e.target) && !edgeIds.has(e.id)));
+    setIsDirty(true);
+  }, [setNodes, setEdges]);
+
+  const revealEdge = useCallback((edgeId) => {
+    setNodes((ns) => ns.map((n) => n.selected ? { ...n, selected: false } : n));
+    setEdges((es) => es.map((e) => ({ ...e, selected: e.id === edgeId })));
+  }, [setNodes, setEdges]);
+
+  // ── Canvas shortcuts (copy / paste / duplicate / delete / select all / nudge / undo) ──
+  const clipboardRef = useRef(null);
+  const pasteCountRef = useRef(0);
+
+  const withDeselected = (list) => list.map((x) => (x.selected ? { ...x, selected: false } : x));
+
+  const pasteFrom = useCallback((clip, offsetStep) => {
+    if (!clip || !clip.nodes.length) return;
+    const live = serializeGraph({ nodes, edges, params });
+    const n = offsetStep;
+    const out = pasteClipboard(clip, live, { offset: { x: 40 * n, y: 40 * n } });
+    setCanonicalIR(null);
+    setNodes((ns) => [...withDeselected(ns), ...out.nodes.map((x) => hydrateNode(x))]);
+    setEdges((es) => [...withDeselected(es), ...out.edges.map((e) => ({
+      ...e, type: e.data?.isFsm ? "fsm" : "smoothstep", animated: false,
+      style: { strokeWidth: 1.5, stroke: e.data?.isFsm ? T.purple : `${T.blue}cc` },
+    }))]);
+    setIsDirty(true);
+  }, [nodes, edges, params, hydrateNode, setNodes, setEdges]);
+
+  const runCanvasShortcut = useCallback((action) => {
+    const live = () => serializeGraph({ nodes, edges, params });
+    switch (action.id) {
+      case "undo": graph.undo(); break;
+      case "redo": graph.redo(); break;
+      case "copy":
+        if (selection.nodeIds.length) { clipboardRef.current = copySelection(live(), selection.nodeIds); pasteCountRef.current = 0; showToast(`Copied ${selection.nodeIds.length} block${selection.nodeIds.length > 1 ? "s" : ""}`, "info"); }
+        break;
+      case "paste": pasteFrom(clipboardRef.current, ++pasteCountRef.current); break;
+      case "duplicate":
+        if (selection.nodeIds.length) pasteFrom(copySelection(live(), selection.nodeIds), 1);
+        break;
+      case "delete":
+        if (selection.nodeIds.length || selection.edgeIds.length) deleteSelection(selection);
+        break;
+      case "selectAll":
+        setEdges((es) => withDeselected(es));
+        setNodes((ns) => ns.map((x) => ({ ...x, selected: true })));
+        break;
+      case "nudge":
+        if (selection.nodeIds.length) {
+          const ids = new Set(selection.nodeIds);
+          setNodes((ns) => ns.map((x) => ids.has(x.id) ? { ...x, position: { x: x.position.x + action.dx, y: x.position.y + action.dy } } : x));
+          setIsDirty(true);
+        }
+        break;
+      default: break;
+    }
+  }, [nodes, edges, params, selection, graph, pasteFrom, deleteSelection, setNodes, setEdges]); // eslint-disable-line
+
+  const shortcutRef = useRef(runCanvasShortcut);
+  shortcutRef.current = runCanvasShortcut;
+  const modalOpen = isAuthOpen || showOnboarding || isCustomBlockOpen || isByokOpen || isFeedbackOpen;
+  useEffect(() => {
+    const key = (e) => {
+      const action = resolveShortcut(e, { modalOpen: modalOpen || docState.activeId !== "canvas" || !!document.querySelector(".wb-pd:not([hidden])"), hasTextSelection: !!window.getSelection?.()?.toString() });
+      if (!action || ["rtl", "simulate", "check"].includes(action.id)) return;
+      e.preventDefault();
+      shortcutRef.current(action);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [modalOpen, docState.activeId]);
+
+  // ── Documents ─────────────────────────────────────────────────────────────
+  const openDoc = useCallback((doc) => setDocState((s) => openDocument(s, doc)), []);
+  const closeDoc = useCallback((id) => setDocState((s) => closeDocument(s, id)), []);
+  const openRtl = useCallback((file = "top.v") => openDoc({ id: `rtl:${file}`, kind: "rtl", resourceId: file, title: file }), [openDoc]);
+  const openTestbench = useCallback(() => openDoc({ id: "testbench", kind: "testbench", title: "top_tb.v" }), [openDoc]);
+
+  const revealNode = useCallback((nodeId) => {
+    openDoc({ id: "canvas", kind: "canvas", title: "Canvas" });
+    setEdges((es) => es.map((e) => (e.selected ? { ...e, selected: false } : e)));
+    setNodes((ns) => ns.map((n) => ({ ...n, selected: n.id === nodeId })));
+    setTimeout(() => rfInstance?.fitView({ nodes: [{ id: nodeId }], duration: 250, maxZoom: 1.2, padding: 0.4 }), 50);
+  }, [openDoc, setNodes, setEdges, rfInstance]);
+
+  const updateParams = useCallback((next) => { setCanonicalIR(null); setParams(next); }, []);
+
+  const renderDocument = (doc) => {
+    if (!doc) return null;
+    if (doc.kind === "settings") {
+      return (
+        <ProjectSettingsDocument
+          projectName={projectName} onRename={setProjectName}
+          params={params} onParamsChange={updateParams}
+          hasNodes={nodes.length > 0}
+          onClear={() => { if (window.confirm("Clear the canvas? This will remove all blocks and connections.")) _resetCanvas(); }}
+        />
+      );
+    }
+    const isTb = doc.kind === "testbench";
+    const content = isTb ? testbenchCode : verilogFiles[doc.resourceId];
+    const status = isTb ? tbStatus : rtlStatus;
+    const empty = content == null ? (isTb ? documentEmptyState("testbench", "missing") : (rtlReady ? "This file is no longer part of the generated output." : documentEmptyState("rtl", "missing"))) : documentEmptyState(doc.kind, status);
+    if (empty || content == null) return <div className="wb-empty-doc"><p>{empty}</p></div>;
+    return <GeneratedCodeDocument fileName={doc.title} content={content} status={status} />;
+  };
+
   const handleDeleteCustomBlock = async (blockId) => {
     try {
       const headers = await _authHeaders();
@@ -434,32 +624,55 @@ export default function App() {
     }
   };
 
-  const addNode = () => {
+  // New blocks land at the visible canvas centre (converted from screen to flow
+  // coordinates), staggered so repeated adds do not stack exactly.
+  const BLOCK_SIZE = { w: 160, h: 120 };
+  const SNAP_GRID = GRID;
+  const nextBlockPosition = () => {
+    const pane = document.querySelector(".react-flow");
+    if (rfInstance?.screenToFlowPosition && pane) {
+      const r = pane.getBoundingClientRect();
+      const tl = rfInstance.screenToFlowPosition({ x: r.left, y: r.top });
+      const br = rfInstance.screenToFlowPosition({ x: r.right, y: r.bottom });
+      const spot = findFreePosition({
+        bounds: { x: tl.x, y: tl.y, width: br.x - tl.x, height: br.y - tl.y },
+        size: BLOCK_SIZE,
+        existing: nodes.map((n) => ({ x: n.position.x, y: n.position.y, w: n.width || BLOCK_SIZE.w, h: n.height || BLOCK_SIZE.h })),
+      });
+      return preferences.snapToGrid ? snapPoint(spot, SNAP_GRID) : spot;
+    }
+    return { x: (nodes.length % MAX_COLS) * GRID_X + 50, y: Math.floor(nodes.length / MAX_COLS) * GRID_Y + 50 };
+  };
+
+  // `item` defaults to the library selection; `at` is a flow-space drop point.
+  const addNode = (item = selectedRef.current, at = null) => {
+    if (!item || typeof item.type !== "string") return;
     setCanonicalIR(null);
-    const idx = nextFreeIndex(nodes, selected.type);
-    const id  = `${selected.type}_${idx}`;
+    const position = at ? (preferences.snapToGrid ? snapPoint(at, SNAP_GRID) : at) : nextBlockPosition();
+    const idx = nextFreeIndex(nodes, item.type);
+    const id  = `${item.type}_${idx}`;
     const cordicOps = ["sine_cos", "arctan", "sinh_cosh", "tanh", "exp", "ln", "sqrt"];
-    if (selected.type === "custom_block") {
+    if (item.type === "custom_block") {
       (async () => {
-        let customVerilog = selected.customVerilog || "";
-        if (!customVerilog && selected.customBlockId) {
+        let customVerilog = item.customVerilog || "";
+        if (!customVerilog && item.customBlockId) {
           try {
             const headers = await _authHeaders();
-            const res  = await fetch(`${API_BASE}/custom_blocks/${selected.customBlockId}/full`, { headers });
+            const res  = await fetch(`${API_BASE}/custom_blocks/${item.customBlockId}/full`, { headers });
             const data = await res.json();
             if (data.status === "ok") customVerilog = data.verilog || "";
           } catch (e) { /* fallback to empty */ }
         }
         setNodes((nds) => [...nds, hydrateNode({
           id, type: "custom_block",
-          position: { x: (nodes.length % MAX_COLS) * GRID_X + 50, y: Math.floor(nodes.length / MAX_COLS) * GRID_Y + 50 },
+          position,
           data: {
-            name: selected.customName || id, label: selected.label,
-            customName:      selected.customName,
-            customPorts:     selected.customPorts     || [],
-            customBlockType: selected.customBlockType || "",
+            name: item.customName || id, label: item.label,
+            customName:      item.customName,
+            customPorts:     item.customPorts     || [],
+            customBlockType: item.customBlockType || "",
             customVerilog,
-            customBlockId:   selected.customBlockId,
+            customBlockId:   item.customBlockId,
             width: "8", isMacro: true,
           },
         })]);
@@ -467,10 +680,21 @@ export default function App() {
       return;
     }
     setNodes((nds) => [...nds, hydrateNode({
-      id, type: selected.type,
-      position: { x: (nodes.length % MAX_COLS) * GRID_X + 50, y: Math.floor(nodes.length / MAX_COLS) * GRID_Y + 50 },
-      data: { name: id, label: selected.label, op: selected.op, width: selected.type === "macro_cordic" ? "16" : "8", value: 0, onChangeValue: handleValueChange, iterations: cordicOps.includes(selected.op) ? "16" : undefined, isMacro: !!selected.abstraction },
+      id, type: item.type,
+      position,
+      data: { name: id, label: item.label, op: item.op, width: item.type === "macro_cordic" ? "16" : "8", value: 0, onChangeValue: handleValueChange, iterations: cordicOps.includes(item.op) ? "16" : undefined, isMacro: !!item.abstraction },
     })]);
+  };
+
+  const onCanvasDragOver = (e) => {
+    if (e.dataTransfer?.types?.includes("application/x-rtl-block")) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }
+  };
+  const onCanvasDrop = (e) => {
+    if (!e.dataTransfer?.types?.includes("application/x-rtl-block") || !rfInstance?.screenToFlowPosition) return;
+    e.preventDefault();
+    const p = rfInstance.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+    // Centre the block on the pointer.
+    addNode(selectedRef.current, { x: p.x - BLOCK_SIZE.w / 2, y: p.y - BLOCK_SIZE.h / 2 });
   };
 
   const onNodesDelete = useCallback((deleted) => {
@@ -665,6 +889,7 @@ export default function App() {
 
   const runDRC = () => {
     const errorNodes = new Set(); const warnNodes = new Set(); const logs = [];
+    const note = (msg, objectId) => logs.push({ msg, objectId });
     const resolveOutWidth = (node, srcPort) => {
       if (!node) return 1;
       const w = pcResolveWidth(node.type, srcPort, "outputs", node.data);
@@ -681,26 +906,26 @@ export default function App() {
         const pinId = edge.targetHandle || "default";
         const srcNode = nodes.find((n) => n.id === edge.source);
         const srcPort = edge.sourceHandle || "out";
-        if (usedHandles.has(pinId)) { errorNodes.add(targetNode.id); logs.push(`❌ Collision: Multiple drivers on "${pinId}" of ${targetNode.data.name}`); }
+        if (usedHandles.has(pinId)) { errorNodes.add(targetNode.id); note(`❌ Collision: Multiple drivers on "${pinId}" of ${targetNode.data.name}`, targetNode.id); }
         usedHandles.add(pinId);
         if (!srcNode) return;
         const actualSrcWidth = resolveOutWidth(srcNode, srcPort);
         if (targetNode.type === "splitter" && pinId === "in") {
           const raw = (targetNode.data.bitIndex || "0").toString().trim();
           const hi  = parseInt(raw.includes(":") ? raw.split(":")[0] : raw) || 0;
-          if (actualSrcWidth < hi + 1) { errorNodes.add(targetNode.id); errorNodes.add(srcNode.id); logs.push(`📏 Splitter too narrow: ${srcNode.data.name} (${actualSrcWidth}-bit) → ${targetNode.data.name} needs ≥${hi+1} bits`); }
+          if (actualSrcWidth < hi + 1) { errorNodes.add(targetNode.id); errorNodes.add(srcNode.id); note(`📏 Splitter too narrow: ${srcNode.data.name} (${actualSrcWidth}-bit) → ${targetNode.data.name} needs ≥${hi+1} bits`, targetNode.id); }
           return;
         }
         const expected = expectedPinWidth(targetNode, pinId);
         if (expected === undefined) {
           errorNodes.add(targetNode.id);
           const valid = pcValidHandles(targetNode.type, "inputs", targetNode.data);
-          logs.push(`❌ Unknown pin: ${targetNode.data.name}.${pinId} is not an input of ${targetNode.type}` +
-                    (valid.length ? ` (valid: ${valid.join(", ")})` : ""));
+          note(`❌ Unknown pin: ${targetNode.data.name}.${pinId} is not an input of ${targetNode.type}` +
+                    (valid.length ? ` (valid: ${valid.join(", ")})` : ""), targetNode.id);
         } else if (expected !== null && actualSrcWidth !== null &&
                    actualSrcWidth !== expected) {
           errorNodes.add(targetNode.id); errorNodes.add(srcNode.id);
-          logs.push(`📏 Width mismatch: ${srcNode.data.name}.${srcPort} (${actualSrcWidth}-bit) → ${targetNode.data.name}.${pinId} (expects ${expected}-bit)`);
+          note(`📏 Width mismatch: ${srcNode.data.name}.${srcPort} (${actualSrcWidth}-bit) → ${targetNode.data.name}.${pinId} (expects ${expected}-bit)`, targetNode.id);
         }
       });
       // Canonicalise so a pin wired as "enable" satisfies a required "en".
@@ -710,13 +935,14 @@ export default function App() {
       pcRequiredInputs(targetNode.type, targetNode.data).forEach((pin) => {
         if (!connectedPins.has(pin)) {
           warnNodes.add(targetNode.id);
-          logs.push(`⚠️  ${targetNode.data.name}: required pin "${pin}" unconnected`);
+          note(`⚠️  ${targetNode.data.name}: required pin "${pin}" unconnected`, targetNode.id);
         }
       });
     });
     detectLoops(nodes, edges).forEach((msg) => {
-      logs.push(`🔄 ${msg}`);
-      nodes.forEach((n) => { if (msg.includes(n.data.name) || msg.includes(n.id)) errorNodes.add(n.id); });
+      const involved = nodes.filter((n) => msg.includes(n.data.name) || msg.includes(n.id));
+      involved.forEach((n) => errorNodes.add(n.id));
+      note(`🔄 ${msg}`, involved[0]?.id);
     });
     setNodes((nds) => nds.map((node) => {
       const isErr  = errorNodes.has(node.id);
@@ -724,8 +950,8 @@ export default function App() {
       if (!isErr && !isWarn) { const { border: _b, boxShadow: _s, ...restStyle } = node.style || {}; return { ...node, style: restStyle }; }
       return { ...node, style: { ...(node.style || {}), border: isErr ? "2px solid #ef4444" : "2px solid #f59e0b", boxShadow: isErr ? "0 0 12px rgba(239,68,68,0.45)" : "0 0 10px rgba(245,158,11,0.4)" } };
     }));
-    const structured = logs.map((msg) => ({ msg, type: msg.startsWith("❌") || msg.startsWith("🔄") ? "error" : msg.startsWith("⚠") ? "warn" : "info" }));
-    if (structured.length === 0) structured.push({ msg: "✅ DRC Passed — no issues found!", type: "pass" });
+    const structured = logs.map(({ msg, objectId }) => ({ objectId, msg, type: msg.startsWith("❌") || msg.startsWith("🔄") ? "error" : msg.startsWith("⚠") ? "warn" : "info" }));
+    if (structured.length === 0) structured.push({ msg: "✅ Design checks passed — no issues found.", type: "pass" });
     setDrcLogs(structured);
     setShowBottomPanel(true);
     setActiveTab("drc");
@@ -776,6 +1002,8 @@ export default function App() {
 
 
   const generateVerilog = async () => {
+    const ticket = artifacts.begin("rtl");
+    const stamp = artifacts.snapshotStamp();
     try {
       let ir = canonicalIR ?? compileIR();
       // Patch custom blocks into IR — canonicalIR never contains them
@@ -797,39 +1025,58 @@ export default function App() {
         ir = { ...ir, nodes: [...(ir.nodes||[]), ..._newCb], edges: [...(ir.edges||[]), ..._cbEdges] };
       }
       const res = await fetch(`${API_BASE}/generate_verilog`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ir }) });
-      const data = await res.json();
-      if (data.files) { setVerilogFiles(data.files); setActiveRtlFile("top.v"); setRtlReady(true); setTbReady(false); setSimulationResult(null); setShowWaveform(false); showToast("RTL generated", "success"); triggerFeedback("rtl_generated"); }
-      else if (data.verilog) { setVerilogFiles({ "top.v": data.verilog }); setActiveRtlFile("top.v"); setRtlReady(true); setSimulationResult(null); setShowWaveform(false); }
+      const data = await res.json().catch(() => null);
+      if (!artifacts.isLatest(ticket)) { showToast("Discarded RTL result — the design changed while it was generating", "info"); return; }
+      const files = res.ok && data
+        ? (data.files && typeof data.files === "object" && Object.keys(data.files).length ? data.files
+          : typeof data.verilog === "string" && data.verilog ? { "top.v": data.verilog } : null)
+        : null;
+      if (!files) { showToast(data?.error || data?.detail?.toString?.() || "RTL generation failed — previous output kept", "error"); return; }
+      artifacts.setRtl(files, stamp);
+      setActiveRtlFile("top.v"); setShowWaveform(false);
+      showToast("RTL generated", "success");
     } catch (err) { showToast("Error generating Verilog", "error"); }
   };
 
   const generateTB = async () => {
+    const ticket = artifacts.begin("testbench");
+    const stamp = artifacts.snapshotStamp();
     try {
       const res = await fetch(`${API_BASE}/generate_testbench`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ir: compileIR(), stimulus: { steps: tbSteps, reset_type: tbConfig.resetType, reset_active: tbConfig.resetActive, use_corner_cases: tbConfig.useCornerCases, use_random: tbConfig.useRandom, num_random_steps: Number(tbConfig.numRandomSteps) || 8, random_seed: tbConfig.randomSeed !== "" ? parseInt(tbConfig.randomSeed, 10) : null, sim_duration_ns: Number(tbConfig.simDurationNs) || 2000 } }),
       });
-      const data = await res.json();
-      setTestbenchCode(data.testbench); setTbReady(true); setTbConfigDirty(false);
+      const data = await res.json().catch(() => null);
+      if (!artifacts.isLatest(ticket)) { showToast("Discarded testbench result — the design changed while it was generating", "info"); return; }
+      if (!res.ok || typeof data?.testbench !== "string" || !data.testbench) { showToast(data?.error || "Testbench generation failed — previous output kept", "error"); return; }
+      artifacts.setTestbench(data.testbench, stamp); setTbConfigDirty(false);
       showToast("Testbench generated", "success");
     } catch (err) { showToast("Error generating Testbench", "error"); }
   };
 
   const runSimulation = async () => {
-    if (!verilogFiles["top.v"] || !testbenchCode) { showToast("Generate RTL and Testbench first", "error"); return; }
+    const rtlA = artifacts.rtl, tbA = artifacts.testbench;
+    if (!rtlA?.content["top.v"] || !tbA?.content) { showToast("Generate RTL and Testbench first", "error"); return; }
+    if (simBlocked) { showToast(simBlockedReason, "error"); return; }
     const hasLoops = detectLoops(nodes, edges).length > 0;
     if (hasLoops) { showToast("Fix combinational loops (DRC tab) before simulating", "error"); setShowBottomPanel(true); setActiveTab("drc"); return; }
+    const ticket = artifacts.begin("simulation");
+    // Stamp by the inputs actually simulated, not by whatever the graph is when it finishes.
+    const stamp = {
+      sourceFingerprint: rtlA.sourceFingerprint === tbA.sourceFingerprint ? rtlA.sourceFingerprint : `${rtlA.sourceFingerprint}|${tbA.sourceFingerprint}`,
+      stimulusFingerprint: tbA.stimulusFingerprint,
+    };
     setSimulating(true);
     try {
-      const response = await fetch(`${API_BASE}/simulate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ verilog_files: verilogFiles, testbench: testbenchCode }) });
-      const result = await response.json();
-      if (result.status === "success") {
+      const response = await fetch(`${API_BASE}/simulate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ verilog_files: rtlA.content, testbench: tbA.content }) });
+      const result = await response.json().catch(() => null);
+      if (!artifacts.isLatest(ticket)) { showToast("Discarded simulation result — the design changed while it was running", "info"); return; }
+      if (response.ok && result?.status === "success") {
         const runKey = ++simRunSeqRef.current;
-        setSimulationResult({ ...result, _runKey: runKey });
+        artifacts.setSimulation({ ...result, _runKey: runKey }, stamp);
         setShowWaveform(true);
         setWaveformHeight((h) => (h >= 200 ? h : 420));
         showToast("Simulation complete", "success");
-        triggerFeedback("simulation_done");
       }
       else { showToast("Simulation failed — check console", "error"); setShowBottomPanel(true); }
     } catch (error) { showToast("Simulation error: " + error.message, "error"); }
@@ -842,6 +1089,7 @@ export default function App() {
     if (tbConfig.useRandom && !hasManualStepsWithExpected) { setVerifyRandomWarning(true); return; }
     setVerifyRandomWarning(false);
     setVerifyLoading(true);
+    const ticket = artifacts.begin("verify");
     try {
       const headers = await _authHeaders();
       const res = await fetch(`${API_BASE}/ai_verify`, {
@@ -849,6 +1097,7 @@ export default function App() {
         body: JSON.stringify({ ir: compileIR(), verilog_files: verilogFiles, design_intent: verifyIntent.trim(), stimulus: { steps: tbSteps, reset_type: tbConfig.resetType, reset_active: tbConfig.resetActive, use_corner_cases: tbConfig.useCornerCases, use_random: tbConfig.useRandom, num_random_steps: Number(tbConfig.numRandomSteps) || 8, random_seed: tbConfig.randomSeed !== "" ? parseInt(tbConfig.randomSeed, 10) : null, sim_duration_ns: Number(tbConfig.simDurationNs) || 2000 } }),
       });
       const data = await res.json();
+      if (!artifacts.isLatest(ticket)) { showToast("Discarded verification result — the design changed while it was running", "info"); return; }
       const lastIter = (data.iterations || []).slice(-1)[0] || {};
       if (data.status !== "ok") { setVerifyHistory((h) => [...h, { role: "agent", text: data.error || data.summary || "Verification failed.", verdict: "error", pass_count: 0, fail_count: 0, iterations: [], testbench: "", console: "" }]); return; }
       setVerifyHistory((h) => [...h, { role: "agent", text: data.summary, verdict: data.verdict, pass_count: data.pass_count, fail_count: data.fail_count, issue_type: data.issue_type || "", next_action: data.next_action || "", iterations: data.iterations || [], edits: data.edits_applied || [], testbench: lastIter.testbench || "", console: lastIter.console || "" }]);
@@ -859,10 +1108,12 @@ export default function App() {
   const runAutoVerification = async () => {
     if (!verilogFiles["top.v"]) { showToast("Generate RTL first (◈ RTL)", "error"); return; }
     setVerifyAutoLoading(true);
+    const ticket = artifacts.begin("auto_verify");
     try {
       const headers = await _authHeaders();
       const res = await fetch(`${API_BASE}/ai_auto_verify`, { method: "POST", headers, body: JSON.stringify({ ir: compileIR(), verilog_files: verilogFiles }) });
       const data = await res.json();
+      if (!artifacts.isLatest(ticket)) { showToast("Discarded verification result — the design changed while it was running", "info"); return; }
       if (data.status !== "ok") { setVerifyHistory((h) => [...h, { role: "auto_agent", text: data.error || "Auto-verification failed.", verdict: "error", confidence: "", circuit_type: "", test_plan: null, findings: [], iterations: [], suggested_fix: "" }]); return; }
       setVerifyHistory((h) => [...h, { role: "auto_agent", text: data.summary, verdict: data.verdict, confidence: data.confidence, circuit_type: data.circuit_type, circuit_description: data.circuit_description, test_plan: data.test_plan, findings: data.findings || [], root_cause: data.root_cause || "", suggested_fix: data.suggested_fix || "", coverage_assessment: data.coverage_assessment || "", iterations: data.iterations || [] }]);
     } catch (err) { setVerifyHistory((h) => [...h, { role: "auto_agent", text: `Connection error: ${err.message}`, verdict: "error", confidence: "", circuit_type: "", test_plan: null, findings: [], iterations: [], suggested_fix: "" }]); }
@@ -877,7 +1128,7 @@ export default function App() {
         <div style={{ width: "64px", height: "64px", borderRadius: "16px", background: "#0f1320", border: "1px solid #1a2030", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "28px", marginBottom: "28px" }}>⌨</div>
         <h1 style={{ fontSize: "24px", fontWeight: "700", color: "#e2e8f0", letterSpacing: "-0.5px", marginBottom: "12px", lineHeight: 1.2 }}>RTL Copilot requires<br />a larger screen</h1>
         <p style={{ fontSize: "15px", color: "#475569", lineHeight: "1.65", maxWidth: "300px", marginBottom: "32px" }}>Circuit design, waveform simulation, and Verilog editing require a laptop or desktop display.</p>
-        <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "14px 20px", background: "#0f1320", border: "1px solid #1a2030", borderRadius: "10px", fontSize: "13px", color: "#334155", fontFamily: "'JetBrains Mono', monospace" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "14px 20px", background: "#0f1320", border: "1px solid #1a2030", borderRadius: "10px", fontSize: "13px", color: "#334155", fontFamily: "'Ioskeley Mono', monospace" }}>
           <span style={{ color: "#2563eb" }}>min_width</span>
           <span style={{ color: "#475569" }}>=</span>
           <span style={{ color: "#34a870" }}>1024px</span>
@@ -924,142 +1175,62 @@ export default function App() {
     );
   }
 
-  if (currentPage === "pd") {
-    return <PDPage verilogFiles={verilogFiles} onBack={() => setCurrentPage("app")} />;
-  }
 
   if (!hasEntered) {
-    return (
-      <div style={{ width:"100vw", minHeight:"100vh", background:"#090e18", fontFamily:"'IBM Plex Sans', sans-serif", color:"#cdd5e0", overflowY:"auto" }}>
-        <nav style={{ position:"fixed", top:0, left:0, right:0, zIndex:100, height:"64px", display:"flex", alignItems:"center", padding:"0 40px", justifyContent:"space-between", background:"rgba(9,14,24,0.90)", backdropFilter:"blur(20px)", borderBottom:"1px solid #0e1520" }}>
-          <span style={{ fontSize:"17px", fontWeight:"700", color:"#d8e4f0" }}>RTL <span style={{ color:"#4d7cff" }}>Copilot</span></span>
-          <div style={{ display:"flex", gap:"10px" }}>
-            <button onClick={() => setHasEntered(true)} style={{ height:"38px", padding:"0 18px", background:"transparent", border:"1px solid #1c2840", borderRadius:"8px", color:"#6b849e", fontSize:"14px", cursor:"pointer", fontFamily:"'IBM Plex Sans',sans-serif" }}>Sign In</button>
-            <button onClick={() => setHasEntered(true)} style={{ height:"38px", padding:"0 20px", background:"#4d7cff", border:"none", borderRadius:"8px", color:"#fff", fontSize:"14px", fontWeight:"600", cursor:"pointer", fontFamily:"'IBM Plex Sans',sans-serif" }}>Get Started</button>
-          </div>
-        </nav>
-        <section style={{ minHeight:"100vh", display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", padding:"120px 40px 80px", textAlign:"center" }}>
-          <h1 style={{ fontSize:"clamp(40px,5.5vw,68px)", fontWeight:"700", letterSpacing:"-2.5px", lineHeight:1.06, color:"#f1f5f9", marginBottom:"22px" }}>
-            Design circuits visually.<br />
-            <span style={{ color:"#6b849e" }}>Get production Verilog instantly.</span>
-          </h1>
-          <p style={{ fontSize:"18px", color:"#6b849e", lineHeight:"1.75", maxWidth:"460px", marginBottom:"38px" }}>
-            RTL Copilot is an AI-assisted hardware design platform. Drag blocks, describe circuits in plain English, and export clean hierarchical Verilog — all in the browser.
-          </p>
-          <div style={{ display:"flex", gap:"12px" }}>
-            <button onClick={() => setHasEntered(true)} style={{ height:"50px", padding:"0 30px", borderRadius:"10px", background:"#4d7cff", border:"none", fontSize:"16px", fontWeight:"600", color:"#fff", cursor:"pointer", fontFamily:"'IBM Plex Sans',sans-serif" }}>Start Designing Free →</button>
-            <button onClick={() => setCurrentPage("docs")} style={{ height:"50px", padding:"0 26px", borderRadius:"10px", background:"transparent", border:"1px solid #1c2840", fontSize:"15px", color:"#6b849e", cursor:"pointer", fontFamily:"'IBM Plex Sans',sans-serif" }}>See How It Works</button>
-          </div>
-        </section>
-        <footer style={{ borderTop:"1px solid #0a0e18", padding:"32px 40px", textAlign:"center" }}>
-          <p style={{ fontSize:"13px", color:"#1e293b" }}>&copy; {new Date().getFullYear()} RTL Copilot · <span style={{ cursor:"pointer", color:"#334155" }} onClick={() => setCurrentPage("privacy")}>Privacy</span> · <a href="mailto:rtlcopilot@gmail.com" style={{ color:"#334155", textDecoration:"none" }}>Contact</a></p>
-        </footer>
-      </div>
-    );
+    return <StartScreen hasDesign={nodes.length > 0} offline={OFFLINE_MODE} user={user} onSignIn={handleSignIn} projects={projects} projectsLoading={projectsLoading}
+      onEnter={() => setHasEntered(true)} onDescribe={() => {setHasEntered(true);setIsAiOpen(true);}}
+      onOpenProject={async project => {await loadProject(project);setHasEntered(true);}}
+      onRefresh={fetchProjects} onDocs={() => setCurrentPage("docs")} />;
   }
 
   return (
     <div style={{ width: "100vw", height: "100vh", display: "flex", flexDirection: "column", fontFamily: T.fontUI, background: T.bg1, color: T.textPrimary }}>
 
       {/* Sign-in gate */}
-      {!user && (
-        <div style={{ position: "fixed", inset: 0, zIndex: 3000, background: "#080c14", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", fontFamily: T.fontUI }}>
-          <div style={{ textAlign: "center" }}>
-            <div style={{ fontSize: "28px", fontWeight: "700", color: T.textPrimary, marginBottom: "8px" }}>RTL <span style={{ color: T.blue }}>Copilot</span></div>
-            <div style={{ fontSize: "14px", color: T.textMuted, marginBottom: "32px" }}>Sign in to access the canvas</div>
-            <button onClick={() => setIsAuthOpen(true)}
-              style={{ padding: "10px 28px", fontSize: "14px", fontWeight: "600", background: `linear-gradient(135deg, ${T.blue}22, ${T.violet}22)`, border: `1px solid ${T.blue}55`, borderRadius: T.r8, color: T.blue, cursor: "pointer", fontFamily: T.fontUI }}>
-              Sign in with Google
-            </button>
-            <div style={{ marginTop: "16px" }}>
-              <button onClick={() => setHasEntered(false)} style={{ background: "none", border: "none", color: T.textMuted, fontSize: "12px", cursor: "pointer", fontFamily: T.fontUI }}>← Back to home</button>
-            </div>
-          </div>
-        </div>
-      )}
+      {!user && <SignInGate onSignIn={handleSignIn} onBack={() => setHasEntered(false)} />}
 
-      {/* Toolbar */}
-      <Toolbar
-        setHasEntered={setHasEntered} setCurrentPage={setCurrentPage}
-        user={user} setIsAiOpen={setIsAiOpen}
-        byokKey={byokKey} setIsByokOpen={setIsByokOpen}
-        byokProvider={byokProvider} setByokProvider={setByokProvider}
-        runDRC={runDRC} triggerClockTick={triggerClockTick}
-        rtlReady={rtlReady} tbReady={tbReady} nodes={nodes} simulating={simulating}
-        generateVerilog={generateVerilog} generateTB={generateTB} runSimulation={runSimulation}
-        setShowBottomPanel={setShowBottomPanel} setActiveTab={setActiveTab}
-        verilogFiles={verilogFiles} testbenchCode={testbenchCode}
-        projectName={projectName} setProjectName={setProjectName}
-        saveProject={saveProject} isSaving={isSaving} isDirty={isDirty}
-        showBottomPanel={showBottomPanel}
-        isDropdownOpen={isDropdownOpen} setIsDropdownOpen={setIsDropdownOpen}
-        fetchProjects={fetchProjects} 
-        setIsAuthOpen={setIsAuthOpen}
-        projects={projects} projectsLoading={projectsLoading} currentProjectId={currentProjectId}
-        loadProject={loadProject} deleteProject={deleteProject} handleSignOut={handleSignOut}
-        resetCanvas={_resetCanvas}
-      />
-
-      {/* Parameter bar */}
-      <div style={{ height: "34px", flexShrink: 0, display: "flex", alignItems: "center", gap: "6px", padding: "0 14px", background: T.bg1, borderBottom: `1px solid ${T.border0}`, overflowX: "auto" }}>
-        <span style={{ fontSize: "12px", fontWeight: "700", color: T.textMuted, textTransform: "uppercase", letterSpacing: "1.5px", fontFamily: T.fontMono, whiteSpace: "nowrap", flexShrink: 0 }}>param</span>
-        {params.map((p, i) => (
-          <div key={i} className="param-chip">
-            <input value={p.name} onChange={(e) => { setCanonicalIR(null); const n = [...params]; n[i].name = e.target.value; setParams(n); }} style={{ width: `${Math.max(40, p.name.length * 7.5)}px` }} />
-            <span className="param-eq">=</span>
-            <input className="param-val" value={p.value} onChange={(e) => { setCanonicalIR(null); const n = [...params]; n[i].value = e.target.value; setParams(n); }} />
-            <button className="param-del" onClick={() => { if (params.length > 1) { setCanonicalIR(null); setParams(params.filter((_, idx) => idx !== i)); } }}>×</button>
-          </div>
-        ))}
-        <button onClick={() => { setCanonicalIR(null); setParams([...params, { name: "PARAM", value: "0" }]); }}
-          style={{ height: "24px", padding: "0 9px", background: "transparent", border: `1px dashed ${T.border2}`, borderRadius: T.r6, color: T.textMuted, fontSize: "17px", cursor: "pointer", fontFamily: T.fontUI, whiteSpace: "nowrap" }}
-          onMouseEnter={(e) => { e.currentTarget.style.color = T.textSecondary; e.currentTarget.style.borderColor = `${T.blue}44`; }}
-          onMouseLeave={(e) => { e.currentTarget.style.color = T.textMuted; e.currentTarget.style.borderColor = T.border2; }}>
-          + param
-        </button>
-        {/* Clear canvas button */}
-        {nodes.length > 0 && (
-          <button onClick={() => {
-            if (window.confirm("Clear the canvas? This will remove all blocks and connections.")) {
-              _resetCanvas();
-            }
-          }}
-            style={{ marginLeft: "auto", height: "24px", padding: "0 10px", background: "transparent", border: `1px solid ${T.border2}`, borderRadius: T.r6, color: T.textMuted, fontSize: "11px", cursor: "pointer", fontFamily: T.fontUI, whiteSpace: "nowrap", flexShrink: 0 }}
-            onMouseEnter={(e) => { e.currentTarget.style.color = "#ef4444"; e.currentTarget.style.borderColor = "#ef444466"; }}
-            onMouseLeave={(e) => { e.currentTarget.style.color = T.textMuted; e.currentTarget.style.borderColor = T.border2; }}>
-            ✕ Clear canvas
-          </button>
-        )}
-      </div>
-
-      {/* Canvas area */}
-      <div style={{ flex: 1, display: "flex", overflow: "hidden", position: "relative" }}>
-        <ComponentPalette
+      <EditorWorkbench offline={OFFLINE_MODE}
+        controls={{physicalRequest, projectSession: artifacts.projectSession, modalOpen: isAuthOpen || showOnboarding || isCustomBlockOpen || isByokOpen || isFeedbackOpen, setHasEntered, setCurrentPage, user, isAiOpen, setIsAiOpen, byokKey, setIsByokOpen,
+        runDRC, triggerClockTick, rtlReady, tbReady, rtlStatus, tbStatus, simStatus, exportReady, exportReason, simBlocked, simBlockedReason,
+        openFeedback, docState, openDoc, closeDoc, openRtl, openTestbench,
+        undo: graph.undo, redo: graph.redo, canUndo: graph.canUndo, canRedo: graph.canRedo, nodes, simulating, generateVerilog, generateTB, runSimulation,
+        setShowBottomPanel, setActiveTab, verilogFiles, testbenchCode, projectName, setProjectName, saveProject, isSaving, isDirty,
+        showBottomPanel, fetchProjects, setIsAuthOpen, projects, projectsLoading, currentProjectId, loadProject, deleteProject, handleSignOut,
+        resetCanvas: _resetCanvas, edgeCount: edges.length, setActiveRtlFile}}
+        onFit={() => rfInstance?.fitView({padding:0.2})}
+        onZoom={direction => direction > 0 ? rfInstance?.zoomIn() : rfInstance?.zoomOut()}
+        snapToGrid={preferences.snapToGrid} onToggleSnap={() => updatePreferences({ snapToGrid: !preferences.snapToGrid })}
+        showGrid={preferences.showGrid} onToggleGrid={() => updatePreferences({ showGrid: !preferences.showGrid })}
+        selectionCount={selection.nodeIds.length + selection.edgeIds.length}
+        renderDocument={renderDocument}
+        inspector={(<SelectionInspector selection={selection} snapshot={graph.snapshot} contract={portContractApi}
+          invalid={invalidConnections} onApply={applyInspector} onDelete={deleteSelection} onReveal={revealEdge} />)}
+        palette={(<ComponentPalette embedded
           selected={selected}
           setSelected={setSelected}
-          onAdd={addNode}
+          onAdd={() => addNode()}
           customBlocks={customBlocks}
           onCreateCustomBlock={() => setIsCustomBlockOpen(true)}
           onDeleteCustomBlock={handleDeleteCustomBlock}
-        />
-        <div style={{ flex: 1, position: "relative" }}>
-          <ReactFlow
-            nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
+        />)}
+        canvas={(<ReactFlow
+            nodes={nodes} edges={displayEdges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
             onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
             onNodesDelete={onNodesDelete} onEdgesDelete={onEdgesDelete}
             isValidConnection={isValidConnection} onConnect={onConnect} onInit={setRfInstance} fitView
+            snapToGrid={preferences.snapToGrid} snapGrid={[SNAP_GRID, SNAP_GRID]}
+            onDragOver={onCanvasDragOver} onDrop={onCanvasDrop}
+            deleteKeyCode={null} selectionKeyCode="Shift" multiSelectionKeyCode={["Meta", "Control"]}
             onEdgeDoubleClick={onEdgeDoubleClick}
             connectionLineType="smoothstep"
             defaultEdgeOptions={{ type: "smoothstep", animated: false, style: { strokeWidth: 1.5, stroke: `${T.blue}cc` } }}>
-            <Background color={T.border1} gap={24} variant="dots" style={{ opacity: 0.35 }} />
-          </ReactFlow>
-        </div>
-      </div>
-
-      {/* Bottom panel */}
-      <BottomPanel
+            {preferences.showGrid
+              ? <Background id="grid-lines" color={T.border1} gap={GRID} variant="lines" lineWidth={1} style={{ opacity: 0.5 }} />
+              : <Background color={T.border1} gap={24} variant="dots" style={{ opacity: 0.35 }} />}
+          </ReactFlow>)}
+        evidence={(<BottomPanel
         showBottomPanel={showBottomPanel} setShowBottomPanel={setShowBottomPanel}
-        bottomPanelHeight={bottomPanelHeight} setBottomPanelHeight={setBottomPanelHeight}
+        bottomPanelHeight={bottomPanelHeight} setBottomPanelHeight={height => {setBottomPanelHeight(height);updatePreferences({bottomHeight:height});}}
         activeTab={activeTab} setActiveTab={setActiveTab}
         verilogFiles={verilogFiles} activeRtlFile={activeRtlFile} setActiveRtlFile={setActiveRtlFile}
         testbenchCode={testbenchCode}
@@ -1073,10 +1244,9 @@ export default function App() {
         verifyIntent={verifyIntent} setVerifyIntent={setVerifyIntent}
         runVerification={runVerification} runAutoVerification={runAutoVerification}
         setCurrentPage={setCurrentPage}
-      />
-
-      {/* Waveform viewer */}
-      {showWaveform && simulationResult && (
+        onRevealObject={revealNode}
+      />)}
+        waveform={(showWaveform && simulationResult && (
         <WaveformViewer
           key={simulationResult._runKey ?? simulationResult.run_id ?? simulationResult.timestamp ?? "waveform"}
           data={simulationResult}
@@ -1084,10 +1254,8 @@ export default function App() {
           setWaveformHeight={setWaveformHeight}
           onClose={() => setShowWaveform(false)}
         />
-      )}
-
-      {/* AI Sidebar */}
-      <AiSidebar
+      ))}
+        copilot={(<AiSidebar embedded
         isOpen={isAiOpen} onClose={() => setIsAiOpen(false)}
         chatHistory={chatHistory} setChatHistory={setChatHistory}
         promptValue={promptValue} setPromptValue={setPromptValue}
@@ -1098,10 +1266,12 @@ export default function App() {
        
         byokKey={byokKey}
         _authHeaders={_authHeaders}
-        setVerilogFiles={setVerilogFiles}
+        onRtlAccepted={acceptAiRtl}
+        onRtlCleared={artifacts.clearRtl}
+        taskGate={{ begin: artifacts.beginProjectScoped, isLatest: artifacts.isProjectLatest }}
         setActiveRtlFile={setActiveRtlFile}
-        setRtlReady={setRtlReady}
         setCanonicalIR={setCanonicalIR}
+      />)}
       />
 
       {/* Modals */}
@@ -1120,13 +1290,7 @@ export default function App() {
       <ByokModal isOpen={isByokOpen} onClose={() => setIsByokOpen(false)} byokKey={byokKey} setByokKey={setByokKey} byokProvider={byokProvider} setByokProvider={setByokProvider} byokModel={byokModel} setByokModel={setByokModel} />
       <FeedbackModal isFeedbackOpen={isFeedbackOpen} setIsFeedbackOpen={setIsFeedbackOpen} feedbackRating={feedbackRating} setFeedbackRating={setFeedbackRating} feedbackText={feedbackText} setFeedbackText={setFeedbackText} feedbackTrigger={feedbackTrigger} feedbackSubmitting={feedbackSubmitting} setFeedbackSubmitting={setFeedbackSubmitting} feedbackWhatBuilding={feedbackWhatBuilding} setFeedbackWhatBuilding={setFeedbackWhatBuilding} feedbackAiAccuracy={feedbackAiAccuracy} setFeedbackAiAccuracy={setFeedbackAiAccuracy} feedbackBlockers={feedbackBlockers} setFeedbackBlockers={setFeedbackBlockers} feedbackWouldPay={feedbackWouldPay} setFeedbackWouldPay={setFeedbackWouldPay} user={user} showToast={showToast} />
 
-      {/* Toast */}
-      {toast && (
-        <div style={{ position: "fixed", bottom: "28px", left: "50%", transform: "translateX(-50%)", background: toast.type === "success" ? `${T.green}22` : toast.type === "error" ? `${T.red}22` : `${T.blue}22`, border: `1px solid ${toast.type === "success" ? T.green : toast.type === "error" ? T.red : T.blue}66`, borderRadius: T.r8, padding: "10px 20px", fontSize: "18px", fontWeight: "500", color: toast.type === "success" ? T.green : toast.type === "error" ? T.red : T.blue, fontFamily: T.fontUI, zIndex: 9999, boxShadow: "0 8px 32px rgba(0,0,0,0.4)", backdropFilter: "blur(8px)", whiteSpace: "nowrap", animation: "fade-up 0.2s ease both" }}>
-          {toast.type === "success" ? "✓  " : toast.type === "error" ? "✕  " : ""}
-          {toast.msg}
-        </div>
-      )}
+      {toast && <Toast type={toast.type}>{toast.msg}</Toast>}
     </div>
   );
 }

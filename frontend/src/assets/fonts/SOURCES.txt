@@ -1,0 +1,4 @@
+Inter.ttf: https://github.com/google/fonts/tree/main/ofl/inter
+IoskeleyMono-Regular.woff2, IoskeleyMono-Medium.woff2, IoskeleyMono-Bold.woff2: unmodified Standard Normal-width web fonts from https://github.com/ahatem/IoskeleyMono/releases/latest/download/IoskeleyMono-Web.zip
+Downloaded 29 November 2026. Both fonts are licensed under SIL OFL 1.1; copyright and full license notices are preserved in Inter-OFL.txt and IoskeleyMono-OFL.txt.
+Fonts are bundled locally; no external font request is required.

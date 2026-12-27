@@ -4,39 +4,21 @@ RTLCopilot was created by [Suchit Tilak](https://github.com/rtlcopilot). Contrib
 
 ---
 
-## Quick setup for contributors (Offline mode)
+## Quick setup for contributors
 
-If you just want to test RTL Brain, fix a bug, or explore the codebase — use offline mode. It bypasses Supabase and Google OAuth entirely.
+The canonical cross-platform setup is documented in the
+[README local setup](README.md#local-setup):
 
-**Backend `.env`:**
-```
-OFFLINE_MODE=true
-ALLOWED_ORIGINS=http://localhost:5173
-```
-
-**Frontend `.env`:**
-```
-VITE_OFFLINE_MODE=true
-VITE_API_URL=http://localhost:8080
-```
-
-Then:
 ```bash
-# Backend
-cd backend
-python -m venv .venv
-.venv\Scripts\activate  # Windows
-source .venv/bin/activate  # macOS/Linux
-pip install -r requirements.txt
-uvicorn api:app --reload --port 8080
-
-# Frontend (new terminal)
-cd frontend
-npm install
+npm run setup
+npm run doctor
 npm run dev
 ```
 
-App loads at `http://localhost:5173`. You're auto-logged in as "Local User". Projects and custom blocks save to `backend/local_db.json` on your machine. No Supabase account needed.
+It defaults both application layers to offline mode, preserves any existing
+environment files, and does not require Supabase, an API key, Icarus, or Docker
+to open the base application. Use `npm run dev:web` for the browser-only loop
+and `npm test` before submitting a change.
 
 ---
 
@@ -110,7 +92,7 @@ Takes an IR dict, emits Verilog. Deterministic — same IR always produces same 
 
 ---
 
-### PD pipeline — `pd/api.py`
+### PD pipeline — `pdtools/api.py`
 
 Runs **inside Docker** at port 7070. Separate from the main backend. Handles:
 
@@ -119,9 +101,11 @@ Runs **inside Docker** at port 7070. Separate from the main backend. Handles:
 - DRC check
 - GDS export
 
-Uses Sky130 PDK (pinned to `0fe599b2afb6708d281543108caf8310912f54af`). Run outputs go to `pd/work/{run_id}/`.
+Uses Sky130 PDK (pinned to `0fe599b2afb6708d281543108caf8310912f54af`). Run outputs go to `pdtools/work/{run_id}/`.
 
-If you want to contribute to the PD pipeline, you need Docker Desktop with 8GB+ RAM.
+If you want to contribute to the PD pipeline, you need Docker Desktop or
+Docker Engine with Compose and 8GB+ RAM. Follow the canonical
+[physical-design setup and lifecycle instructions](README.md#optional-physical-design-tools).
 
 ---
 
