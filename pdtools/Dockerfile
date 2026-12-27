@@ -6,7 +6,7 @@ ENV PATH="/OpenROAD-flow-scripts/tools/install/OpenROAD/bin:/OpenROAD-flow-scrip
 RUN pip3 install --no-cache-dir volare && \
     volare enable --pdk sky130 --pdk-root /pdk 0fe599b2afb6708d281543108caf8310912f54af
 
-RUN pip3 install --no-cache-dir fastapi uvicorn jinja2
+RUN pip3 install --no-cache-dir fastapi uvicorn jinja2 Pillow
 
 WORKDIR /work
 COPY api.py /app/api.py
