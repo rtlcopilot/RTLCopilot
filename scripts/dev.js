@@ -10,7 +10,9 @@ const {
 
 function viteReady() {
   return new Promise((resolve, reject) => {
-    const request = http.get("http://127.0.0.1:5173", (response) => {
+    // Probe the name Vite binds and Electron loads: "localhost" is ::1 on some
+    // machines, where a hard-coded 127.0.0.1 probe never connects.
+    const request = http.get("http://localhost:5173", (response) => {
       response.resume();
       response.statusCode && response.statusCode < 500 ? resolve() : reject(new Error(`Vite returned ${response.statusCode}`));
     });
@@ -50,7 +52,8 @@ async function main() {
     });
     electronChild.once("exit", (code) => shutdown(code || 0));
   } catch (error) {
-    console.error(error.message);
+    // The ::error:: prefix shows the reason as an annotation on the CI run.
+    console.error(process.env.GITHUB_ACTIONS ? `::error::${error.message}` : error.message);
     await shutdown(1);
   }
 }
