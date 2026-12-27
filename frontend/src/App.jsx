@@ -14,6 +14,7 @@ import useArtifactController from "./workbench/useArtifactController";
 import { GRID, findFreePosition, snapPoint } from "./workbench/placement.mjs";
 import { copySelection, pasteClipboard } from "./workbench/clipboard.mjs";
 import { resolveShortcut } from "./workbench/shortcuts.mjs";
+import Toast from "./workbench/Toast";
 import SelectionInspector from "./workbench/SelectionInspector";
 import GeneratedCodeDocument from "./workbench/GeneratedCodeDocument";
 import ProjectSettingsDocument from "./workbench/ProjectSettingsDocument";
@@ -115,9 +116,11 @@ export default function App() {
   const simRunSeqRef = useRef(0);
 
   const [toast, setToast] = useState(null);
+  const toastTimer = useRef(null);
   const showToast = (msg, type = "info") => {
     setToast({ msg, type });
-    setTimeout(() => setToast(null), 3000);
+    clearTimeout(toastTimer.current); // an older toast's timer must not dismiss this one early
+    toastTimer.current = setTimeout(() => setToast(null), 4000);
   };
 
   const [isFeedbackOpen,      setIsFeedbackOpen]      = useState(false);
@@ -1287,13 +1290,7 @@ export default function App() {
       <ByokModal isOpen={isByokOpen} onClose={() => setIsByokOpen(false)} byokKey={byokKey} setByokKey={setByokKey} byokProvider={byokProvider} setByokProvider={setByokProvider} byokModel={byokModel} setByokModel={setByokModel} />
       <FeedbackModal isFeedbackOpen={isFeedbackOpen} setIsFeedbackOpen={setIsFeedbackOpen} feedbackRating={feedbackRating} setFeedbackRating={setFeedbackRating} feedbackText={feedbackText} setFeedbackText={setFeedbackText} feedbackTrigger={feedbackTrigger} feedbackSubmitting={feedbackSubmitting} setFeedbackSubmitting={setFeedbackSubmitting} feedbackWhatBuilding={feedbackWhatBuilding} setFeedbackWhatBuilding={setFeedbackWhatBuilding} feedbackAiAccuracy={feedbackAiAccuracy} setFeedbackAiAccuracy={setFeedbackAiAccuracy} feedbackBlockers={feedbackBlockers} setFeedbackBlockers={setFeedbackBlockers} feedbackWouldPay={feedbackWouldPay} setFeedbackWouldPay={setFeedbackWouldPay} user={user} showToast={showToast} />
 
-      {/* Toast */}
-      {toast && (
-        <div style={{ position: "fixed", bottom: "28px", left: "50%", transform: "translateX(-50%)", background: toast.type === "success" ? `${T.green}22` : toast.type === "error" ? `${T.red}22` : `${T.blue}22`, border: `1px solid ${toast.type === "success" ? T.green : toast.type === "error" ? T.red : T.blue}66`, borderRadius: T.r8, padding: "10px 20px", fontSize: "18px", fontWeight: "500", color: toast.type === "success" ? T.green : toast.type === "error" ? T.red : T.blue, fontFamily: T.fontUI, zIndex: 9999, boxShadow: "0 8px 32px rgba(0,0,0,0.4)", backdropFilter: "blur(8px)", whiteSpace: "nowrap", animation: "fade-up 0.2s ease both" }}>
-          {toast.type === "success" ? "✓  " : toast.type === "error" ? "✕  " : ""}
-          {toast.msg}
-        </div>
-      )}
+      {toast && <Toast type={toast.type}>{toast.msg}</Toast>}
     </div>
   );
 }

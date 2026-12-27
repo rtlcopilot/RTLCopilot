@@ -1200,3 +1200,48 @@ button {
 .wb-pd[hidden], .wb-body[hidden] { display: none; }
 .wb-pd-loading { padding: 24px; color: var(--muted); }
 .wb-pd > div { flex: 1; min-width: 0; height: 100%; }
+
+/* Toasts: one stack, bottom-right, above the status bar. */
+.wb-toasts {
+  position: fixed;
+  right: 16px;
+  bottom: 38px;
+  z-index: 3500;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: min(420px, calc(100vw - 32px));
+  pointer-events: none;
+}
+.wb-toast {
+  --toast-accent: var(--accent);
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: var(--raised);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--toast-accent);
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 1.45;
+  box-shadow: var(--shadow);
+  animation: wb-toast-in 0.18s ease both;
+}
+.wb-toast svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--toast-accent);
+}
+.wb-toast[data-type="success"] { --toast-accent: var(--ok); }
+.wb-toast[data-type="error"] { --toast-accent: var(--error); }
+@keyframes wb-toast-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wb-toast { animation: none; }
+}

@@ -18,6 +18,7 @@ import JSZip from "jszip";
 import { saveAs } from "file-saver";
 import PDWorkspace from "./PDWorkspace";
 import WorkbenchShell from "./WorkbenchShell";
+import Toast from "./Toast";
 import ApplicationBar from "./ApplicationBar";
 import WorkspaceActions from "./WorkspaceActions";
 import DockFrame from "./DockFrame";
@@ -62,6 +63,7 @@ export default function EditorWorkbench({
     [search, setSearch] = useState(false);
   const [viewport, setViewport] = useState(() => window.innerWidth);
   const [note, setNote] = useState("");
+  const [noteType, setNoteType] = useState("info");
   const noteTimer = useRef(null);
   useEffect(() => {
     const resize = () => setViewport(window.innerWidth);
@@ -199,12 +201,16 @@ export default function EditorWorkbench({
     try {
       const result = await executeCommand(commandRef.current, id);
       if (!result.executed) {
+        setNoteType("info");
         setNote(result.reason);
         clearTimeout(noteTimer.current);
         noteTimer.current = setTimeout(() => setNote(""), 5000);
       }
     } catch {
+      setNoteType("error");
       setNote("Action failed. Your design is still open.");
+      clearTimeout(noteTimer.current);
+      noteTimer.current = setTimeout(() => setNote(""), 5000);
     }
   }, []);
   useEffect(() => {
@@ -600,25 +606,7 @@ export default function EditorWorkbench({
           }}
         />
       )}
-      {note && (
-        <div
-          role="status"
-          style={{
-            position: "fixed",
-            bottom: 38,
-            left: "50%",
-            transform: "translateX(-50%)",
-            background: "var(--raised)",
-            border: "1px solid var(--line)",
-            padding: "12px 20px",
-            borderRadius: 8,
-            boxShadow: "var(--shadow)",
-            zIndex: 100,
-          }}
-        >
-          {note}
-        </div>
-      )}
+      {note && <Toast type={noteType}>{note}</Toast>}
     </>
   );
 }
