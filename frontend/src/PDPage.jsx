@@ -1,5 +1,18 @@
 import "./pd.css";
-import { History } from "lucide-react";
+import {
+  History, Check as LuCheck, X as LuX, TriangleAlert as LuWarn, Zap as LuZap, Play as LuPlay,
+  Sparkles as LuSparkles, RotateCcw as LuReload, Thermometer as LuTemp, Map as LuMap,
+  MessageSquare as LuChat, BarChart3 as LuScore, Search as LuSearch, Microscope as LuScope,
+  Ruler as LuRuler, BatteryCharging as LuPower, Clock as LuClock, Gauge as LuGauge, Circle as LuCircle, SquareTerminal as LuTerminal,
+} from "lucide-react";
+
+// Inline icon + label pair used by buttons and badges so spacing is uniform.
+const IconLabel = ({ icon: Icon, children, className = "" }) => (
+  <span className={"inline-flex items-center gap-1.5 " + className}>
+    <Icon className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
+    {children}
+  </span>
+);
 import { useState, useEffect, useRef } from "react";
 import { createDesktopPDSession } from "./pdSession.mjs";
 import { createPDRunContext, canAttachRun } from "./workbench/pdRunContext.mjs";
@@ -533,10 +546,10 @@ function ConfigPanel({ stageId, config, onChange }) {
       </div>
       {/* Verification thresholds */}
       <div className="grid grid-cols-2 gap-3 border-t border-pd-strong pt-3">
-        <Field label="✓ WNS Margin (ns)" tip={TOOLTIPS.wns_margin_ns}>
+        <Field label="WNS Margin (ns)" tip={TOOLTIPS.wns_margin_ns}>
           <Inp type="number" value={config.wns_margin_ns ?? ""} onChange={v => set("wns_margin_ns", isNaN(v) ? "" : v)} min={0} max={10} step={0.1} />
         </Field>
-        <Field label="✓ Max Utilization (%)" tip={TOOLTIPS.max_util_pct}>
+        <Field label="Max Utilization (%)" tip={TOOLTIPS.max_util_pct}>
           <Inp type="number" value={config.max_util_pct ?? ""} onChange={v => set("max_util_pct", isNaN(v) ? "" : v)} min={1} max={100} step={1} />
         </Field>
       </div>
@@ -712,7 +725,7 @@ function ConfigPanel({ stageId, config, onChange }) {
         </Field>
       </div>
       <div className="grid grid-cols-2 gap-3 border-t border-pd-strong pt-3">
-        <Field label="✓ WNS Margin (ns)" tip={TOOLTIPS.wns_margin_ns}>
+        <Field label="WNS Margin (ns)" tip={TOOLTIPS.wns_margin_ns}>
           <Inp type="number" value={config.wns_margin_ns ?? ""} onChange={v => set("wns_margin_ns", isNaN(v) ? "" : v)} min={0} max={10} step={0.1} />
         </Field>
       </div>
@@ -822,7 +835,7 @@ function ExplainFixDialog({ stageId, checkData, focusCheck, onApply, onApplyAndR
       <div className="bg-pd-panel border border-pd-line rounded-xl w-[560px] max-h-[85vh] overflow-y-auto p-5 space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold">Explain & Fix — {focusCheck?.label || stageId}</h2>
-          <button onClick={onClose} className="text-pd-muted hover:text-pd-ink text-lg leading-none">✕</button>
+          <button onClick={onClose} aria-label="Close" className="text-pd-muted hover:text-pd-ink leading-none"><LuX className="w-4 h-4" /></button>
         </div>
 
         {/* AI explanation — the LLM explains, it never computes values */}
@@ -898,7 +911,7 @@ function AIExplainer({ logs, stage, runId, config, verilogFiles, outputs }) {
           bg-gradient-to-r from-pd-accent to-pd-accent-ink text-white
           hover:from-pd-accent-ink hover:to-pd-accent transition-all
           disabled:opacity-50 disabled:cursor-not-allowed w-full justify-center">
-        {loading ? <><Loader2 className="w-3 h-3 animate-spin" /> Analyzing…</> : "✦ Explain this error with AI"}
+        {loading ? <><Loader2 className="w-3 h-3 animate-spin" /> Analyzing…</> : <IconLabel icon={LuSparkles}>Explain this error with AI</IconLabel>}
       </button>
     </>
   );
@@ -934,14 +947,14 @@ function QoRAdvisor({ logs, stage, runId, config, verilogFiles, outputs }) {
             bg-gradient-to-r from-pd-ok to-pd-ok text-pd-ink
             hover:from-pd-ok hover:to-pd-ok transition-all
             disabled:opacity-50 disabled:cursor-not-allowed w-full justify-center">
-          {loadingQor ? <><Loader2 className="w-3 h-3 animate-spin" /> Analyzing…</> : "✦ QoR Advisor"}
+          {loadingQor ? <><Loader2 className="w-3 h-3 animate-spin" /> Analyzing…</> : <IconLabel icon={LuSparkles}>QoR Advisor</IconLabel>}
         </button>
         <button onClick={() => analyze("optimize")} disabled={loadingQor || loadingOpt}
           className="flex items-center gap-1.5 px-2 py-1.5 rounded text-xs font-semibold
             bg-gradient-to-r from-pd-warn to-pd-warn text-pd-ink
             hover:from-pd-warn hover:to-pd-warn transition-all
             disabled:opacity-50 disabled:cursor-not-allowed w-full justify-center">
-          {loadingOpt ? <><Loader2 className="w-3 h-3 animate-spin" /> Analyzing…</> : "✦ Optimize Guide"}
+          {loadingOpt ? <><Loader2 className="w-3 h-3 animate-spin" /> Analyzing…</> : <IconLabel icon={LuSparkles}>Optimize Guide</IconLabel>}
         </button>
       </div>
     </>
@@ -989,7 +1002,7 @@ function RunHistory({ onRestore, onClose }) {
       <div className="bg-pd-panel border border-pd-line rounded-xl w-full max-w-3xl flex flex-col max-h-[80vh]">
         <div className="flex items-center justify-between px-5 py-4 border-b border-pd-line">
           <p className="font-semibold text-sm text-pd-ink">Run History</p>
-          <button onClick={onClose} className="text-pd-muted hover:text-pd-ink text-lg">✕</button>
+          <button onClick={onClose} aria-label="Close" className="text-pd-muted hover:text-pd-ink leading-none"><LuX className="w-4 h-4" /></button>
         </div>
 
         <div className="overflow-y-auto flex-1">
@@ -1040,7 +1053,7 @@ function RunHistory({ onRestore, onClose }) {
                     disabled={dlState[run.run_id] === "downloading"}
                     className="px-3 py-1.5 rounded text-xs font-semibold border border-pd-strong text-pd-muted hover:text-pd-ink hover:border-pd-accent transition-colors disabled:opacity-50">
                     {dlState[run.run_id] === "downloading" ? "…"
-                      : dlState[run.run_id] === "done" ? "✓"
+                      : dlState[run.run_id] === "done" ? <LuCheck className="w-3 h-3" />
                       : <Download className="w-3 h-3" />}
                   </button>
                 </div>
@@ -1318,7 +1331,7 @@ function MultiCornerPanel({ runId, configs }) {
             disabled:opacity-50 disabled:cursor-not-allowed">
           {loading
             ? <><Loader2 className="w-4 h-4 animate-spin" /> Running corners…</>
-            : "▶ Run All Corners"}
+            : <IconLabel icon={LuPlay}>Run All Corners</IconLabel>}
         </button>
       </div>
 
@@ -1505,8 +1518,8 @@ function DRCPanel({ logs, runId, configs, verilogFiles, outputs }) {
           <div>
             <p className={"text-sm font-bold " +
               (drc.isClean ? "text-pd-ok" : drc.totalViol > 0 ? "text-pd-err" : "text-pd-ink")}>
-              {drc.isClean   ? "✓ DRC Clean — No violations" :
-               drc.totalViol > 0 ? "✗ " + drc.totalViol + " DRC violations found" :
+              {drc.isClean   ? <IconLabel icon={LuCheck}>DRC clean, no violations</IconLabel> :
+               drc.totalViol > 0 ? <IconLabel icon={LuX}>{drc.totalViol + " DRC violations found"}</IconLabel> :
                "DRC results pending — run DRC + GDS stage"}
             </p>
             <p className="text-xs text-pd-muted mt-1">
@@ -1519,7 +1532,7 @@ function DRCPanel({ logs, runId, configs, verilogFiles, outputs }) {
               className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold
                 bg-gradient-to-r from-pd-accent to-pd-accent-ink text-white
                 hover:from-pd-accent-ink transition-all disabled:opacity-50 shrink-0 ml-3">
-              {loading ? <><Loader2 className="w-3 h-3 animate-spin" /> Analyzing…</> : "✦ Explain with AI"}
+              {loading ? <><Loader2 className="w-3 h-3 animate-spin" /> Analyzing…</> : <IconLabel icon={LuSparkles}>Explain with AI</IconLabel>}
             </button>
           )}
         </div>
@@ -1540,7 +1553,7 @@ function DRCPanel({ logs, runId, configs, verilogFiles, outputs }) {
                   <span className="text-sm font-semibold text-pd-ink">{v.type}</span>
                 </div>
                 <p className="text-xs text-pd-muted mb-1">{exp.short}</p>
-                <p className="text-xs text-pd-accent">↳ Fix: {exp.fix}</p>
+                <p className="text-xs text-pd-accent">Fix: {exp.fix}</p>
               </div>
             );
           })}
@@ -1559,7 +1572,7 @@ function DRCPanel({ logs, runId, configs, verilogFiles, outputs }) {
             </div>
           ))}
           <p className="text-xs text-pd-accent">
-            ↳ Fix: Reduce Placement Density or increase Congestion Iterations in Routing Config
+            Fix: Reduce Placement Density or increase Congestion Iterations in Routing Config
           </p>
         </div>
       )}
@@ -1834,7 +1847,7 @@ function TimingClosureAdvisor({ logs, runId, configs, setConfigs, verilogFiles, 
               : "bg-gradient-to-r from-red-700 to-red-900 text-white hover:from-red-600 hover:to-red-800 border-pd-err/40")}>
           {phase === "analyzing"
             ? <><Loader2 className="w-3 h-3 animate-spin" /> Analyzing…</>
-            : <>⚡ Fix Timing — WNS {wns !== null ? wns.toFixed(2) : "?"}ns</>}
+            : <IconLabel icon={LuZap}>Fix Timing, WNS {wns !== null ? wns.toFixed(2) : "?"}ns</IconLabel>}
         </button>
       )}
 
@@ -1846,7 +1859,7 @@ function TimingClosureAdvisor({ logs, runId, configs, setConfigs, verilogFiles, 
             {/* Header */}
             <div className="flex items-center justify-between px-5 py-4 border-b border-pd-line shrink-0">
               <div className="flex items-center gap-2">
-                <span className="text-pd-accent text-sm">⚡</span>
+                <LuZap className="w-4 h-4 text-pd-accent" aria-hidden="true" />
                 <p className="font-semibold text-sm text-pd-ink">Timing Closure Advisor</p>
                 {phase === "done" && afterWns !== null && (
                   <span className={"text-xs px-2 py-0.5 rounded font-semibold " +
@@ -1857,7 +1870,7 @@ function TimingClosureAdvisor({ logs, runId, configs, setConfigs, verilogFiles, 
               </div>
               {phase !== "running" && (
                 <button onClick={() => { setShowModal(false); if (phase === "done") reset(); }}
-                  className="text-pd-muted hover:text-pd-ink text-lg leading-none">✕</button>
+                  aria-label="Close" className="text-pd-muted hover:text-pd-ink leading-none"><LuX className="w-4 h-4" /></button>
               )}
             </div>
 
@@ -1894,7 +1907,7 @@ function TimingClosureAdvisor({ logs, runId, configs, setConfigs, verilogFiles, 
                   <div className="flex gap-2 pt-1">
                     <button onClick={applyFix}
                       className="flex-1 py-2 rounded-lg text-xs font-semibold bg-pd-accent text-white hover:bg-pd-accent-ink transition-colors">
-                      ▶ Apply Fix & Re-run
+                      <IconLabel icon={LuPlay}>Apply Fix &amp; Re-run</IconLabel>
                     </button>
                     <button onClick={() => { setShowModal(false); reset(); }}
                       className="px-4 py-2 rounded-lg text-xs text-pd-muted hover:text-pd-ink border border-pd-strong hover:border-pd-strong transition-colors">
@@ -1914,9 +1927,9 @@ function TimingClosureAdvisor({ logs, runId, configs, setConfigs, verilogFiles, 
                        s.status === "error" ? "border-pd-err/40 bg-pd-err/15 bg-opacity-10" :
                        "border-pd-strong bg-pd-sunken")}>
                       {s.status === "running" && <Loader2 className="w-3 h-3 animate-spin text-pd-accent flex-shrink-0" />}
-                      {s.status === "done"    && <span className="text-pd-ok text-xs flex-shrink-0">✓</span>}
-                      {s.status === "error"   && <span className="text-pd-err text-xs flex-shrink-0">✗</span>}
-                      {s.status === "waiting" && <span className="text-pd-quiet text-xs flex-shrink-0">○</span>}
+                      {s.status === "done"    && <LuCheck className="w-3 h-3 text-pd-ok flex-shrink-0" aria-label="done" />}
+                      {s.status === "error"   && <LuX className="w-3 h-3 text-pd-err flex-shrink-0" aria-label="failed" />}
+                      {s.status === "waiting" && <LuCircle className="w-3 h-3 text-pd-quiet flex-shrink-0" aria-label="waiting" />}
                       <span className={"text-xs font-mono " +
                         (s.status === "done" ? "text-pd-ok" : s.status === "error" ? "text-pd-err" : s.status === "running" ? "text-pd-ink" : "text-pd-strong")}>
                         {s.id}
@@ -1932,7 +1945,7 @@ function TimingClosureAdvisor({ logs, runId, configs, setConfigs, verilogFiles, 
                   <div className={"rounded-lg border p-4 text-center " +
                     (afterWns !== null && afterWns >= 0 ? "bg-pd-ok/15 bg-opacity-15 border-pd-ok/40" : "bg-pd-warn/15 bg-opacity-15 border-pd-warn/40")}>
                     <p className={"text-base font-bold mb-2 " + (afterWns !== null && afterWns >= 0 ? "text-pd-ok" : "text-pd-warn")}>
-                      {afterWns !== null && afterWns >= 0 ? "✓ Timing Closure Achieved!" : "⚠ Timing Improved but Not Closed"}
+                      {afterWns !== null && afterWns >= 0 ? <IconLabel icon={LuCheck} className="justify-center">Timing closure achieved</IconLabel> : <IconLabel icon={LuWarn} className="justify-center">Timing improved but not closed</IconLabel>}
                     </p>
                     {beforeWns !== null && afterWns !== null && (
                       <div className="flex items-center justify-center gap-4 text-sm">
@@ -2077,7 +2090,7 @@ function CongestionHeatmap({ runId }) {
           <button onClick={load} disabled={loading}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold
               bg-pd-accent text-white hover:bg-pd-accent-ink disabled:opacity-50 transition-colors">
-            {loading ? <><Loader2 className="w-3 h-3 animate-spin"/>Loading…</> : data ? "↺ Reload" : "▶ Generate"}
+            {loading ? <><Loader2 className="w-3 h-3 animate-spin"/>Loading…</> : data ? <IconLabel icon={LuReload}>Reload</IconLabel> : <IconLabel icon={LuPlay}>Generate</IconLabel>}
           </button>
         </div>
 
@@ -2088,7 +2101,7 @@ function CongestionHeatmap({ runId }) {
             level === "medium" ? "bg-pd-warn/15 bg-opacity-20 border border-pd-warn/40 text-pd-warn" :
                                  "bg-pd-ok/15 bg-opacity-20 border border-pd-ok/40 text-pd-ok")}>
             <span className="font-semibold">
-              {level === "high" ? "⚠ High Congestion" : level === "medium" ? "⚡ Moderate Congestion" : "✓ Good Distribution"}
+              {level === "high" ? <IconLabel icon={LuWarn}>High congestion</IconLabel> : level === "medium" ? <IconLabel icon={LuGauge}>Moderate congestion</IconLabel> : <IconLabel icon={LuCheck}>Good distribution</IconLabel>}
             </span>
             {" — "}
             {level === "high"
@@ -2286,17 +2299,17 @@ function DesignScorecard({ outputs, configs, runId }) {
   const partial   = allScores.length >= 3 && failing === 0 && warning > 0;
 
   const rows = [
-    { key: "performance", icon: "⚡", label: "Performance" },
-    { key: "area",        icon: "📐", label: "Area" },
-    { key: "power",       icon: "🔋", label: "Power" },
-    { key: "drc",         icon: "🔍", label: "DRC" },
-    { key: "timing",      icon: "🕐", label: "Timing" },
+    { key: "performance", icon: LuZap, label: "Performance" },
+    { key: "area",        icon: LuRuler, label: "Area" },
+    { key: "power",       icon: LuPower, label: "Power" },
+    { key: "drc",         icon: LuSearch, label: "DRC" },
+    { key: "timing",      icon: LuClock, label: "Timing" },
   ];
 
   const statusColor = (s) =>
     s === "pass" ? "#22c55e" : s === "warn" ? "#eab308" : "#ef4444";
   const statusIcon  = (s) =>
-    s === "pass" ? "✓" : s === "warn" ? "⚠" : "✗";
+    s === "pass" ? <LuCheck className="w-4 h-4" aria-label="pass" /> : s === "warn" ? <LuWarn className="w-4 h-4" aria-label="warning" /> : <LuX className="w-4 h-4" aria-label="fail" />;
   const barColor    = (s) =>
     s === "pass" ? "#22c55e" : s === "warn" ? "#eab308" : "#ef4444";
 
@@ -2328,10 +2341,10 @@ function DesignScorecard({ outputs, configs, runId }) {
               ready && !partial ? "text-pd-ok" :
               partial           ? "text-pd-warn" :
               allScores.length < 3 ? "text-pd-muted" : "text-pd-err")}>
-              {ready && !partial ? "✓ Tapeout Ready" :
-               partial           ? "⚠ Ready with Warnings" :
+              {ready && !partial ? <IconLabel icon={LuCheck}>Tapeout ready</IconLabel> :
+               partial           ? <IconLabel icon={LuWarn}>Ready with warnings</IconLabel> :
                allScores.length < 3 ? "Run more stages to score" :
-               "✗ Not Ready for Tapeout"}
+               <IconLabel icon={LuX}>Not ready for tapeout</IconLabel>}
             </p>
             <p className="text-xs text-pd-muted mt-0.5">
               {passing} passing · {warning} warnings · {failing} failing
@@ -2346,11 +2359,11 @@ function DesignScorecard({ outputs, configs, runId }) {
 
       {/* Score rows */}
       <div className="px-4 py-4 space-y-3">
-        {rows.map(({ key, icon, label }) => {
+        {rows.map(({ key, icon: RowIcon, label }) => {
           const s = scores[key];
           if (!s) return (
             <div key={key} className="flex items-center gap-3 opacity-30">
-              <span className="text-base w-6 text-center">{icon}</span>
+              <RowIcon className="w-4 h-4 mx-1 text-pd-muted flex-shrink-0" aria-hidden="true" />
               <span className="text-xs text-pd-muted w-24">{label}</span>
               <div className="flex-1 h-2 bg-pd-line rounded-full" />
               <span className="text-xs text-pd-muted w-28 text-right">not yet run</span>
@@ -2360,7 +2373,7 @@ function DesignScorecard({ outputs, configs, runId }) {
           return (
             <div key={key} className="space-y-1">
               <div className="flex items-center gap-3">
-                <span className="text-base w-6 text-center">{icon}</span>
+                <RowIcon className="w-4 h-4 mx-1 text-pd-muted flex-shrink-0" aria-hidden="true" />
                 <span className="text-xs font-semibold text-pd-ink w-24">{label}</span>
                 {/* Progress bar */}
                 <div className="flex-1 h-2.5 bg-pd-line rounded-full overflow-hidden">
@@ -2368,7 +2381,7 @@ function DesignScorecard({ outputs, configs, runId }) {
                     style={{ width: (s.pct * 100) + "%", background: barColor(s.status) }} />
                 </div>
                 <span className="text-xs font-mono text-pd-ink w-28 text-right">{s.val}</span>
-                <span className="text-sm font-bold w-4" style={{ color: statusColor(s.status) }}>
+                <span className="w-4 flex items-center justify-center" style={{ color: statusColor(s.status) }}>
                   {statusIcon(s.status)}
                 </span>
               </div>
@@ -2383,15 +2396,15 @@ function DesignScorecard({ outputs, configs, runId }) {
         <div className="mx-4 mb-4 bg-pd-panel border border-pd-line rounded-lg p-3 space-y-1.5">
           <p className="text-xs font-semibold text-pd-muted uppercase tracking-wider">Quick Actions</p>
           {scores.timing?.status === "fail" &&
-            <p className="text-xs text-pd-accent">⚡ Use "Fix Timing" button in the Timing stage to auto-fix</p>}
+            <p className="text-xs text-pd-accent"><IconLabel icon={LuZap}>Use the "Fix Timing" button in the Timing stage to auto-fix</IconLabel></p>}
           {scores.drc?.status === "fail" &&
-            <p className="text-xs text-pd-accent">🔍 Check the DRC tab in DRC + GDS stage for violations</p>}
+            <p className="text-xs text-pd-accent"><IconLabel icon={LuSearch}>Check the DRC tab in the DRC + GDS stage for violations</IconLabel></p>}
           {scores.area?.status === "warn" && scores.area?.note?.includes("oversized") &&
-            <p className="text-xs text-pd-accent">📐 Reduce Die Area in Floorplan Config (try 0 0 40 40)</p>}
+            <p className="text-xs text-pd-accent"><IconLabel icon={LuRuler}>Reduce Die Area in Floorplan Config (try 0 0 40 40)</IconLabel></p>}
           {scores.power?.status === "fail" &&
-            <p className="text-xs text-pd-accent">🔋 Power is high. If performance allows, increase Clock Period in Synthesis + Timing Config to reduce switching activity. Current: {clkNs}ns.</p>}
+            <p className="text-xs text-pd-accent"><IconLabel icon={LuPower}>Power is high. If performance allows, increase Clock Period in Synthesis + Timing Config to reduce switching activity. Current: {clkNs}ns.</IconLabel></p>}
           {scores.power?.status === "warn" &&
-            <p className="text-xs text-pd-accent">🔋 Power is moderate. If Clock Period can be relaxed above {clkNs}ns, dynamic power will decrease.</p>}
+            <p className="text-xs text-pd-accent"><IconLabel icon={LuPower}>Power is moderate. If Clock Period can be relaxed above {clkNs}ns, dynamic power will decrease.</IconLabel></p>}
         </div>
       )}
     </div>
@@ -2404,7 +2417,7 @@ function AIDialog({ title, content: text, onClose }) {
       <div className="bg-pd-panel border border-pd-accent rounded-xl w-full max-w-2xl flex flex-col max-h-[80vh]">
         <div className="flex items-center justify-between px-5 py-4 border-b border-pd-line">
           <p className="font-semibold text-sm text-pd-ink">{title}</p>
-          <button onClick={onClose} className="text-pd-muted hover:text-pd-ink text-lg leading-none">✕</button>
+          <button onClick={onClose} aria-label="Close" className="text-pd-muted hover:text-pd-ink leading-none"><LuX className="w-4 h-4" /></button>
         </div>
         <div className="overflow-y-auto px-5 py-4 text-xs text-pd-ink leading-relaxed whitespace-pre-wrap flex-1">
           {text}
@@ -2923,7 +2936,7 @@ export default function PDPage({ verilogFiles = {}, onBack }) {
                   border border-pd-accent text-pd-accent hover:bg-pd-accent hover:text-white
                   transition-colors disabled:opacity-50">
                 <Download className="w-3.5 h-3.5" />
-                {dlState[selected] === "done" ? "Downloaded ✓" : stageMeta?.outputLabel}
+                {dlState[selected] === "done" ? "Downloaded" : stageMeta?.outputLabel}
               </button>
             )}
 
@@ -2974,49 +2987,49 @@ export default function PDPage({ verilogFiles = {}, onBack }) {
                     <button onClick={() => setTerminalView("terminal")}
                       className={"px-2 py-0.5 text-xs transition-colors " +
                         (terminalView === "terminal" ? "bg-pd-accent text-white" : "text-pd-muted hover:text-white")}>
-                      Logs
+                      <IconLabel icon={LuTerminal}>Logs</IconLabel>
                     </button>
                     {stageChecks[selected] && (
                       <button onClick={() => setTerminalView("checks")}
                         className={"px-2 py-0.5 text-xs transition-colors " +
                           (terminalView === "checks" ? "bg-pd-accent text-white" : "text-pd-muted hover:text-white")}>
-                        ✓ Checks
+                        <IconLabel icon={LuCheck}>Checks</IconLabel>
                       </button>
                     )}
                     <button onClick={() => setTerminalView("path")}
                       className={"px-2 py-0.5 text-xs transition-colors " +
                         (terminalView === "path" ? "bg-pd-accent text-white" : "text-pd-muted hover:text-white")}>
-                      ⚡ Path
+                      <IconLabel icon={LuZap}>Path</IconLabel>
                     </button>
                     <button onClick={() => setTerminalView("corners")}
                       className={"px-2 py-0.5 text-xs transition-colors " +
                         (terminalView === "corners" ? "bg-pd-accent text-white" : "text-pd-muted hover:text-white")}>
-                      🌡 Corners
+                      <IconLabel icon={LuTemp}>Corners</IconLabel>
                     </button>
                     {selected === "drc" && (
                       <button onClick={() => setTerminalView("drc")}
                         className={"px-2 py-0.5 text-xs transition-colors " +
                           (terminalView === "drc" ? "bg-pd-accent text-white" : "text-pd-muted hover:text-white")}>
-                        🔍 DRC
+                        <IconLabel icon={LuSearch}>DRC</IconLabel>
                       </button>
                     )}
                     {(selected === "placement" || selected === "routing" || selected === "drc") && (
                       <button onClick={() => setTerminalView("heatmap")}
                         className={"px-2 py-0.5 text-xs transition-colors " +
                           (terminalView === "heatmap" ? "bg-pd-accent text-white" : "text-pd-muted hover:text-white")}>
-                        🗺 Map
+                        <IconLabel icon={LuMap}>Map</IconLabel>
                       </button>
                     )}
                     <button onClick={() => setTerminalView("chat")}
                       className={"px-2 py-0.5 text-xs transition-colors " +
                         (terminalView === "chat" ? "bg-pd-accent text-white" : "text-pd-muted hover:text-white")}>
-                      💬 Ask AI
+                      <IconLabel icon={LuChat}>Ask AI</IconLabel>
                     </button>
                     {(selected === "timing" || selected === "drc") && (
                       <button onClick={() => setTerminalView("score")}
                         className={"px-2 py-0.5 text-xs transition-colors " +
                           (terminalView === "score" ? "bg-pd-accent text-white" : "text-pd-muted hover:text-white")}>
-                        📊 Score
+                        <IconLabel icon={LuScore}>Score</IconLabel>
                       </button>
                     )}
                   </div>
@@ -3090,7 +3103,7 @@ export default function PDPage({ verilogFiles = {}, onBack }) {
               const pv = previewViews[selected];
               return (
                 <div className="bg-pd-ok/15 bg-opacity-20 border border-pd-ok/40 rounded-lg p-3">
-                  <p className="text-xs font-semibold text-pd-ok mb-1">Complete ✓</p>
+                  <p className="text-xs font-semibold text-pd-ok mb-1">Complete</p>
                   <p className="text-xs text-pd-ok mb-2">Output saved. Proceed to next stage or download.</p>
                   {pv && (
                     <button
@@ -3098,7 +3111,7 @@ export default function PDPage({ verilogFiles = {}, onBack }) {
                       className="w-full mb-2 py-1.5 rounded text-xs font-semibold
                         bg-gradient-to-r from-pd-accent to-pd-accent-ink text-white
                         hover:from-pd-accent-ink hover:to-pd-accent transition-all flex items-center justify-center gap-1.5">
-                      🔬 View Layout
+                      <LuScope className="w-3.5 h-3.5" aria-hidden="true" /> View Layout
                     </button>
                   )}
                   <QoRAdvisor logs={outputs[selected] || []} stage={currentStage.name} runId={runId} config={configs[selected]} verilogFiles={verilogFiles} outputs={outputs} />
