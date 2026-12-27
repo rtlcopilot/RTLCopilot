@@ -105,7 +105,9 @@ test("PD service starts and stops only its exact owned container without a shell
   assert.equal(await service.start(), "container-123");
   await service.stop();
 
-  assert.deepEqual(made, [{ directory: "/repo with spaces/pdtools/work", options: { recursive: true } }]);
+  // The service resolves paths for the host platform, so the expectation must too.
+  const { workDir } = resolvePDPaths("/repo with spaces");
+  assert.deepEqual(made, [{ directory: workDir, options: { recursive: true } }]);
   assert.equal(asyncCalls.length, 1);
   assert.equal(asyncCalls[0].command, "docker");
   assert.equal(asyncCalls[0].options.shell, false);

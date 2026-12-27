@@ -38,5 +38,11 @@ jobs:
         with:
           python-version: "3.12"
       - run: npm run setup
+      # Ubuntu runners restrict unprivileged user namespaces, so Electron needs
+      # its setuid sandbox helper to be owned by root.
+      - name: Configure the Electron sandbox helper
+        run: |
+          sudo chown root:root frontend/node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 frontend/node_modules/electron/dist/chrome-sandbox
       - name: Launch offline Electron application
         run: xvfb-run -a env RTLCOPILOT_SMOKE_TEST=1 timeout 60s npm run dev
